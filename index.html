@@ -27223,6 +27223,8 @@
 
     // ---------- история обновлений: новые сверху; ru/en ----------
     const CHANGELOG = [
+      { v: '2.82', d: '29.11', ru: 'Исправления', en: 'Fixes', items: [
+        ['Снег на главном экране теперь всегда идёт сам — больше не нужно включать и выключать анимацию фона', 'The snow on the main screen now always falls on its own — no need to toggle the background animation anymore']] },
       { v: '2.81', d: '29.11', ru: 'Зимние карты', en: 'Winter maps', items: [
         ['Интерпол: город и лес в снегу — заснеженные газоны и крыши, лёд на воде, снег на деревьях, снеговики и наряженные ёлки', 'Interpol: the city and the forest are covered in snow — snowy lawns and roofs, ice on the water, snow on the trees, snowmen and decorated Christmas trees'],
         ['Мурино: зимний лес — снег, замёрзшие озёра и болото, деревья в снегу, ёлки в лагерях и деревне, снеговики', 'Murino: a winter forest — snow, frozen lakes and swamp, snowy trees, Christmas trees in the camps and the village, snowmen']] },
@@ -27745,22 +27747,25 @@
       const cv = document.getElementById('nySnow'); if (!cv) return;
       const want = NY.on() && !document.hidden && !document.documentElement.classList.contains('ip-open') && !document.documentElement.classList.contains('mr-open');
       if (!want) { if (NYS.raf) cancelAnimationFrame(NYS.raf); NYS.raf = 0; return; }
-      if (NYS.raf) return;
+      if (NYS.raf && performance.now() - (NYS.lastF || 0) < 1500) return;   // уже идёт (если «завис» дольше 1,5 с — перезапускаем)
+      if (NYS.raf) cancelAnimationFrame(NYS.raf);
       const c = cv.getContext('2d'); let last = performance.now();
-      const fit = () => { const d = Math.min(2, devicePixelRatio || 1); NYS.w = innerWidth; NYS.h = innerHeight; cv.width = NYS.w * d; cv.height = NYS.h * d; c.setTransform(d, 0, 0, d, 0, 0);
-        const n = state.settings.lite ? 26 : 60; NYS.fl = Array.from({ length: n }, () => ({ x: Math.random() * NYS.w, y: Math.random() * NYS.h, r: 1 + Math.random() * 2.6, v: 18 + Math.random() * 38, s: Math.random() * 6.28 })); };
-      if (NYS.w !== innerWidth || NYS.h !== innerHeight || !NYS.fl.length) fit();
-      const still = state.settings.bgAnim === false;
+      const fit = () => { const W = innerWidth, H = innerHeight; if (!W || !H) return false; const d = Math.min(2, devicePixelRatio || 1); NYS.w = W; NYS.h = H; cv.width = W * d; cv.height = H * d; c.setTransform(d, 0, 0, d, 0, 0);
+        const n = state.settings.lite ? 26 : 60; NYS.fl = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.6, v: 18 + Math.random() * 38, s: Math.random() * 6.28 })); return true; };
       const frame = (now) => {
-        const dt = Math.min(0.05, (now - last) / 1000); last = now;
-        if (NYS.w !== innerWidth || NYS.h !== innerHeight) fit();
-        c.clearRect(0, 0, NYS.w, NYS.h); c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath();
-        for (const f of NYS.fl) { if (!still) { f.y += f.v * dt; f.s += dt; f.x += Math.sin(f.s) * 12 * dt; if (f.y > NYS.h + 4) { f.y = -4; f.x = Math.random() * NYS.w; } } c.moveTo(f.x + f.r, f.y); c.arc(f.x, f.y, f.r, 0, 6.283); }
-        c.fill();
-        NYS.raf = still ? 0 : requestAnimationFrame(frame);
+        NYS.raf = requestAnimationFrame(frame); NYS.lastF = now;
+        try {
+          const dt = Math.min(0.05, (now - last) / 1000); last = now;
+          if ((NYS.w !== innerWidth || NYS.h !== innerHeight || !NYS.fl.length) && !fit()) return;
+          c.clearRect(0, 0, NYS.w, NYS.h); c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath();
+          for (const f of NYS.fl) { f.y += f.v * dt; f.s += dt; f.x += Math.sin(f.s) * 12 * dt; if (f.y > NYS.h + 4) { f.y = -4; f.x = Math.random() * NYS.w; } c.moveTo(f.x + f.r, f.y); c.arc(f.x, f.y, f.r, 0, 6.283); }
+          c.fill();
+        } catch (e) {}
       };
-      NYS.raf = requestAnimationFrame(frame);
+      NYS.lastF = performance.now(); NYS.raf = requestAnimationFrame(frame);
     }
+    setInterval(nySnowRun, 2000);
+    window.addEventListener('resize', () => setTimeout(nySnowRun, 50));
     // ---------- общее для мини-игр: колпак, ёлка, снег на экране ----------
     function nyHat(c, x, y, s, rot) {
       c.save(); c.translate(x, y); c.rotate(rot === undefined ? -0.22 : rot);

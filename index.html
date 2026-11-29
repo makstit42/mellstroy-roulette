@@ -21438,6 +21438,65 @@
         if (inView(x, y - 60, 140, v)) nyTree(c, x, y, 118, IP.t);
       }; }
       const NY_TREE_DX = -3.6, NY_TREE_DY = 0.6;
+      // ---------- зимняя карта: снег на земле, лёд на воде, снег на крышах и кронах ----------
+      const NY_SNOW_A = { [G.GRASS]: 0.9, [G.DIRT]: 0.86, [G.SAND]: 0.84, [G.WALK]: 0.58, [G.PLAZA]: 0.52, [G.LOT]: 0.5, [G.CONC]: 0.5, [G.ROAD]: 0.16,
+        [G.FGRASS]: 0.9, [G.NEEDLE]: 0.82, [G.FROAD]: 0.4, [G.MUD]: 0.7 };
+      { const dt0 = drawTile; drawTile = function (c, i, j) {
+        dt0(c, i, j);
+        if (!nyOn() || M.hub) return;
+        const g = M.g[idx(i, j)], x = i * T, y = j * T, h1 = hash(i, j, 41), h2 = hash(i, j, 42);
+        if (g === G.WATER || g === G.SWAMP) {
+          c.fillStyle = 'rgba(191,229,250,0.78)'; c.fillRect(x, y, T, T);
+          c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 1; if (h1 < 0.35) { c.beginPath(); c.moveTo(x + h2 * T, y + 4); c.lineTo(x + 10 + h1 * 10, y + 14); c.lineTo(x + 6 + h2 * 16, y + T - 3); c.stroke(); }
+          return;
+        }
+        const a = NY_SNOW_A[g]; if (!a) return;
+        c.fillStyle = `rgba(241,245,251,${a})`; c.fillRect(x, y, T, T);
+        if (a > 0.8) { c.fillStyle = 'rgba(148,163,184,0.22)'; c.beginPath(); c.ellipse(x + h1 * T, y + h2 * T, 4 + h1 * 4, 2 + h2 * 2, 0, 0, 7); c.fill();
+          if (h2 > 0.6) { c.fillStyle = 'rgba(255,255,255,0.9)'; c.beginPath(); c.arc(x + h2 * T, y + h1 * T, 1.2, 0, 7); c.fill(); } }
+        else if (a > 0.3 && h1 > 0.55) { c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.ellipse(x + h2 * T, y + h1 * T, 6 + h1 * 6, 3 + h2 * 3, h1 * 3, 0, 7); c.fill(); }
+        else if (g === G.ROAD && h1 > 0.8) { c.fillStyle = 'rgba(226,232,240,0.35)'; c.beginPath(); c.ellipse(x + h2 * T, y + h1 * T, 5, 2.5, 0, 0, 7); c.fill(); }
+      }; }
+      { const rf0 = renderRoof; renderRoof = function (b) {
+        const cv = rf0(b); if (!nyOn()) return cv;
+        const S = R.S, W = b.w * T, H = b.h * T, c = cv.getContext('2d'); c.setTransform(S, 0, 0, S, 0, 0);
+        c.fillStyle = 'rgba(248,250,255,0.96)';
+        const edge = (x0, y0, x1, y1) => { const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(L / 9)); c.beginPath(); for (let k = 0; k <= n; k++) { const f = k / n, r = 7 + hash(b.id * 7 + k, n, 3) * 7; c.moveTo(x0 + (x1 - x0) * f + r, y0 + (y1 - y0) * f); c.arc(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, r, 0, 7); } c.fill(); };
+        edge(4, 4, W - 4, 4); edge(4, H - 4, W - 4, H - 4); edge(4, 4, 4, H - 4); edge(W - 4, 4, W - 4, H - 4);
+        c.fillStyle = 'rgba(248,250,255,0.75)'; for (const [fx, fy] of [[0.12, 0.15], [0.88, 0.2], [0.15, 0.85], [0.85, 0.82]]) { c.beginPath(); c.ellipse(W * fx, H * fy, 16 + hash(b.id, fx * 9, 5) * 12, 9 + hash(b.id, fy * 9, 6) * 6, 0, 0, 7); c.fill(); }
+        return cv;
+      }; }
+      { const rt0 = renderTree; renderTree = function (r, v) {
+        const cv = rt0(r, v); if (!nyOn()) return cv;
+        const S = R.S, D = cv.width / S, c = cv.getContext('2d'); c.setTransform(S, 0, 0, S, 0, 0); c.translate(D / 2, D / 2);
+        c.globalCompositeOperation = 'source-atop';
+        c.fillStyle = 'rgba(255,255,255,0.22)'; c.fillRect(-D, -D, D * 2, D * 2);
+        c.fillStyle = 'rgba(250,252,255,0.92)'; for (let k = 0; k < 7; k++) { const a = k * 0.9 + v, rr0 = r * (0.18 + (k % 3) * 0.06); c.beginPath(); c.arc(Math.cos(a) * r * 0.45 - r * 0.15, Math.sin(a) * r * 0.4 - r * 0.25, rr0, 0, 7); c.fill(); }
+        c.globalCompositeOperation = 'source-over'; c.setTransform(1, 0, 0, 1, 0, 0);
+        return cv;
+      }; }
+      // ---------- снеговики и наряженные ёлки по городу и лесу ----------
+      function nyDecor() {
+        if (!nyOn() || M.hub) return [];
+        if (M._ny) return M._ny;
+        const out = [], forest = !!M.forest, grass = forest ? G.FGRASS : G.GRASS, taken = [];
+        const blocked = new Set(); for (const p of M.props) for (let j = p.y - 1; j <= p.y + p.h; j++) for (let i = p.x - 1; i <= p.x + p.w; i++) blocked.add(i + ',' + j);
+        const ok = (i, j) => { for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii < 1 || jj < 1 || ii >= MW - 1 || jj >= MH - 1) return false; const k = idx(ii, jj); if (M.g[k] !== grass || M.s[k] || blocked.has(ii + ',' + jj)) return false; } return true; };
+        const far = (x, y, d) => taken.every(q => Math.hypot(q.x - x, q.y - y) > d) && M.trees.every(t => Math.hypot(t.x - x, t.y - y) > t.r + 26);
+        const want = forest ? { tree: 7, man: 12 } : { tree: 10, man: 22 };
+        for (let n = 0, tries = 0; tries < 20000 && (want.tree > 0 || want.man > 0); tries++) {
+          const i = 2 + Math.floor(hash(tries, 7, 91) * (MW - 4)), j = 2 + Math.floor(hash(tries, 13, 92) * (MH - 4));
+          if (!ok(i, j)) continue;
+          const x = (i + 0.5) * T, y = (j + 0.8) * T, k = want.tree > 0 && (want.man <= 0 || hash(i, j, 93) < 0.33) ? 'tree' : 'man';
+          if (!far(x, y, 6 * T)) continue;
+          taken.push({ x, y }); out.push({ x, y, nyDecor: k }); want[k]--;
+        }
+        return (M._ny = out);
+      }
+      function nyDecorDraw(c, d) {
+        if (d.nyDecor === 'tree') nyTree(c, d.x, d.y, 96, IP.t + d.x * 0.01);
+        else nySnowman(c, d.x, d.y, 1, IP.t + d.y * 0.01);
+      }
       // ===================== 🪙 ОТБЕЙСЯ ОТ ИНТЕРПОЛА · бурмалдики и магазины в городе =====================
       // Бурмалдики — деньги только на этот забег (общие на команду): за пойманных агентов и пройденные волны.
       // Тратятся в тематических магазинах прямо на карте; что не потратил — сгорает в конце (или задонать в Студии).
@@ -21758,6 +21817,7 @@
         for (const n of (A.npc || [])) if (n.img && (n.b < 0 || M.B[n.b].roofA < 0.98) && inView(n.x, n.y, 60, v)) list.push(n);
         { const cat = IP.ev && IP.ev.cat; if (cat && inView(cat.x, cat.y, 40, v)) list.push(cat); }
         for (const q of teamList()) list.push(q);
+        for (const d of nyDecor()) if (inView(d.x, d.y - 40, 90, v)) list.push(d);
         c.fillStyle = 'rgba(0,0,0,0.28)';
         for (const o of list) { if (o.isPl) { if ((o.rise === undefined || o.rise >= 1) && o.cineA === undefined) { c.beginPath(); c.ellipse(o.x, o.y, 15, 6, 0, 0, 7); c.fill(); } } else if (o.type && o.type !== 'convoy') { const E = ETYPES[o.type]; c.beginPath(); c.ellipse(o.x, o.y + 1, E.vr * 0.8, E.vr * 0.32, 0, 0, 7); c.fill(); } }
         list.sort((a, b) => a.y - b.y);
@@ -21766,6 +21826,7 @@
           else if (o.type) { if (o.type === 'convoy') drawConvoy(c, o); else drawEnemy(c, o); }
           else if (o.npc) drawNpc(c, o);
           else if (o.isCat) drawCat(c, o);
+          else if (o.nyDecor) nyDecorDraw(c, o);
           else drawVan(c, o);
         }
         for (const b of IP.birds) if (b.x !== undefined) c.drawImage(R.spr.bird, b.x - 12, b.y - 12, 24, 24);
@@ -25971,9 +26032,60 @@
         const k = e.k === 'giant' ? 2.3 : 1, s = Math.max(8, e.r * (e.k === 'giant' ? 0.42 : 0.9)), f = e.face < 0 ? -1 : 1;
         nyHat(c, e.x + f * 2 * k, e.y - NY_HAT_H[e.k] + 6 * k, s, f < 0 ? 0.25 : -0.25);
       }; }
-      function mrNyTree(c) {
-        if (!nyOn() || !MR.heart) return;
-        nyTree(c, MR.heart.x + 2.8 * T, MR.heart.y - 1.4 * T, 120, MR.t);
+      function mrNyTree(c) {}
+      // ---------- зимний лес: снег на земле, лёд на воде и болоте, снег на деревьях ----------
+      const NY_SNOW_A = { [G.GRASS]: 0.88, [G.FOREST]: 0.82, [G.PATH]: 0.86, [G.SAND]: 0.88, [G.CAMP]: 0.88, [G.CONC]: 0.45, [G.PLAT]: 0.4, [G.RAIL]: 0.3 };
+      { const dc0 = drawChunk; drawChunk = function (ci, cj) {
+        const ch = dc0(ci, cj); if (!nyOn()) return ch;
+        const cv = ch.cv, c = cv.getContext('2d'), CH = R.CH, cs = cv.width / (CH * T);
+        c.setTransform(cs, 0, 0, cs, -ci * CH * T * cs, -cj * CH * T * cs);
+        for (let j = cj * CH; j < cj * CH + CH; j++) for (let i = ci * CH; i < ci * CH + CH; i++) {
+          if (i < 0 || j < 0 || i >= MW || j >= MH) continue;
+          const g = M.g[idx(i, j)], x = i * T, y = j * T, h1 = hash(i, j, 141), h2 = hash(i, j, 142);
+          if (g === G.WATER || g === G.SWAMP) { c.fillStyle = 'rgba(186,226,248,0.72)'; c.fillRect(x, y, T + 0.5, T + 0.5); if (h1 < 0.3) { c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x + h2 * T, y + 3); c.lineTo(x + 9 + h1 * 9, y + 14); c.lineTo(x + 5 + h2 * 15, y + T - 3); c.stroke(); } continue; }
+          const a = NY_SNOW_A[g]; if (!a) continue;
+          c.fillStyle = `rgba(236,241,248,${a})`; c.fillRect(x, y, T + 0.5, T + 0.5);
+          if (g === G.FOREST && h1 < 0.4) { c.fillStyle = 'rgba(71,85,105,0.25)'; c.beginPath(); c.ellipse(x + h2 * T, y + h1 * T, 4 + h1 * 6, 2 + h2 * 2, 0, 0, TAU); c.fill(); }
+          else if (h2 > 0.7) { c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.arc(x + h1 * T, y + h2 * T, 1.2, 0, TAU); c.fill(); }
+          if (g === G.PATH || g === G.CAMP) { c.fillStyle = 'rgba(100,116,139,0.2)'; for (let n = 0; n < 2; n++) { c.beginPath(); c.ellipse(x + 6 + hash(i, j, 150 + n) * 20, y + 6 + hash(i, j, 160 + n) * 20, 2.2, 3.2, 0.4, 0, TAU); c.fill(); } }
+        }
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        return ch;
+      }; }
+      const NY_TS = {};
+      { const ts0 = treeSprite; treeSprite = function (v, inf) {
+        const sp = ts0(v, inf); if (!nyOn()) return sp;
+        const key = v + (inf ? 'i' : ''); if (NY_TS[key] && NY_TS[key].src === sp.cv) return NY_TS[key].sp;
+        const cv = mkCanvas(sp.cv.width, sp.cv.height), c = cv.getContext('2d'); c.drawImage(sp.cv, 0, 0);
+        const S = cv.width / sp.w; c.scale(S, S); c.globalCompositeOperation = 'source-atop';
+        c.fillStyle = 'rgba(255,255,255,0.2)'; c.fillRect(0, 0, sp.w, sp.h * 0.8);
+        c.fillStyle = 'rgba(250,252,255,0.93)';
+        for (let k = 0; k < 9; k++) { const yy = sp.h * (0.1 + k * 0.075), xx = sp.w / 2 + Math.sin(k * 2.3) * sp.w * 0.18; c.beginPath(); c.ellipse(xx, yy, sp.w * (0.16 + (k % 3) * 0.04), 3.2, 0, 0, TAU); c.fill(); }
+        c.globalCompositeOperation = 'source-over';
+        const out = Object.assign({}, sp, { cv }); NY_TS[key] = { src: sp.cv, sp: out }; return out;
+      }; }
+      // ---------- ёлки и снеговики: у Сердца, в лагерях, на дачах, в деревне + снеговики по лесу ----------
+      function mrNyDecor() {
+        if (!nyOn() || !MR.heart) return [];
+        if (M._ny && M._ny.h === MR.heart) return M._ny.list;
+        const out = [{ x: MR.heart.x + 2.8 * T, y: MR.heart.y - 1.4 * T, k: 'tree', h: 120 }];
+        const free = (i, j) => i > 1 && j > 1 && i < MW - 2 && j < MH - 2 && !M.s[idx(i, j)] && M.nd[idx(i, j)] < 0 && M.g[idx(i, j)] !== G.WATER;
+        for (const p of M.pois || []) {
+          if (!['camp', 'dacha', 'village', 'hunt'].includes(p.k)) continue;
+          for (const [di, dj] of [[2, -2], [-2, -2], [3, 1], [-3, 1]]) { const i = p.x + di, j = p.y + dj; if (free(i, j)) { out.push({ x: (i + 0.5) * T, y: (j + 0.9) * T, k: p.k === 'village' ? 'tree' : 'man', h: 86 }); break; } }
+        }
+        let n = 0;
+        for (let t = 0; t < 6000 && n < 16; t++) {
+          const i = 3 + Math.floor(hash(t, 5, 191) * (MW - 6)), j = 8 + Math.floor(hash(t, 9, 192) * (MH - 12)), k = idx(i, j);
+          if (M.g[k] !== G.GRASS || !free(i, j) || Math.hypot(i - CX, j - CY) < 6) continue;
+          const x = (i + 0.5) * T, y = (j + 0.9) * T; if (out.some(o => Math.hypot(o.x - x, o.y - y) < 7 * T)) continue;
+          out.push({ x, y, k: 'man' }); n++;
+        }
+        M._ny = { h: MR.heart, list: out }; return out;
+      }
+      function mrNyDecorDraw(c, d) {
+        if (d.k === 'tree') nyTree(c, d.x, d.y, d.h || 96, MR.t + d.x * 0.01);
+        else nySnowman(c, d.x, d.y, 0.95, MR.t + d.y * 0.01);
       }
       function mrNySnow(c, w, h) {
         if (!nyOn() || (MR.nightType === 'storm' && MR.phase === 'night')) return;
@@ -26287,6 +26399,7 @@
         for (const s of MR.surv) if (s.st !== 'dead' && s.x > x0 - 60 && s.x < x0 + vw + 60) put(s.y, 'sv', s);
         for (const e of MR.mons) if (!e.dead && e.x > x0 - 80 && e.x < x0 + vw + 80 && e.y > y0 - 40 && e.y < y0 + vh + 200) put(e.y, 'mn', e);
         const E = MR.pale; if (E && E.st !== 'gone' && E.x > x0 - 60 && E.x < x0 + vw + 60) put(E.y, 'pa', E);
+        for (const d of mrNyDecor()) if (d.x > x0 - 80 && d.x < x0 + vw + 80 && d.y > y0 - 20 && d.y < y0 + vh + 160) put(d.y, 'ny', d);
         for (let j = j0; j <= j1; j++) {
           const row = rows[j - j0];
           for (let i = i0; i <= i1; i++) {
@@ -26307,6 +26420,7 @@
               case 'sv': drawSurv(c, r.o); break;
               case 'mn': drawMon(c, r.o); break;
               case 'pa': drawPale(c, r.o); break;
+              case 'ny': mrNyDecorDraw(c, r.o); break;
             }
           }
         }
@@ -27109,6 +27223,9 @@
 
     // ---------- история обновлений: новые сверху; ru/en ----------
     const CHANGELOG = [
+      { v: '2.81', d: '29.11', ru: 'Зимние карты', en: 'Winter maps', items: [
+        ['Интерпол: город и лес в снегу — заснеженные газоны и крыши, лёд на воде, снег на деревьях, снеговики и наряженные ёлки', 'Interpol: the city and the forest are covered in snow — snowy lawns and roofs, ice on the water, snow on the trees, snowmen and decorated Christmas trees'],
+        ['Мурино: зимний лес — снег, замёрзшие озёра и болото, деревья в снегу, ёлки в лагерях и деревне, снеговики', 'Murino: a winter forest — snow, frozen lakes and swamp, snowy trees, Christmas trees in the camps and the village, snowmen']] },
       { v: '2.8', d: '29.11', ru: 'Новый год', en: 'New Year', items: [
         ['🎄 Новогоднее оформление всего приложения: снег, гирлянды, шапка Деда Мороза и отсчёт до Нового года', '🎄 New Year look for the whole app: snow, garlands, a Santa hat and a countdown to New Year'],
         ['🎁 Подарки под ёлкой с 1 декабря: один подарок в день, 21 подарок до 14 января — деньги, бананы и мемы (чем дальше, тем редче: до легендарных), рамка «Гирлянда», фон «Зимняя ночь» и три достижения', '🎁 Gifts under the tree from December 1: one a day, 21 gifts until January 14 — money, bananas and memes (rarer the further you go, up to legendary), the «Garland» frame, the «Winter night» background and three achievements'],
@@ -27670,6 +27787,18 @@
       const G = [[-0.42, '#dc2626', '#fde047'], [0.38, '#2563eb', '#f8fafc'], [-0.08, '#16a34a', '#ef4444']];
       for (const [ox, col, rib] of G) { const gw = h * 0.16, gx = x + ox * w, gy = y - gw * 0.85 + (ox === -0.08 ? h * 0.05 : 0); c.fillStyle = col; c.fillRect(gx - gw / 2, gy, gw, gw * 0.85); c.fillStyle = rib; c.fillRect(gx - gw * 0.08, gy, gw * 0.16, gw * 0.85); c.fillRect(gx - gw / 2, gy + gw * 0.32, gw, gw * 0.14);
         c.beginPath(); c.ellipse(gx - gw * 0.14, gy - gw * 0.06, gw * 0.16, gw * 0.09, 0.5, 0, 6.283); c.ellipse(gx + gw * 0.14, gy - gw * 0.06, gw * 0.16, gw * 0.09, -0.5, 0, 6.283); c.fill(); }
+    }
+    // снеговик: x, y — точка на земле, s — масштаб (1 ≈ 46 px в высоту)
+    function nySnowman(c, x, y, s, t) {
+      s = s || 1;
+      c.fillStyle = 'rgba(0,0,0,0.22)'; c.beginPath(); c.ellipse(x, y + 1, 15 * s, 5 * s, 0, 0, 6.283); c.fill();
+      for (const [dy, r] of [[-10, 12], [-27, 9], [-40, 7]]) { const g = c.createRadialGradient(x - r * 0.35, y + dy * s - r * 0.35, 1, x, y + dy * s, r * s); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#cbd5e1'); c.fillStyle = g; c.beginPath(); c.arc(x, y + dy * s, r * s, 0, 6.283); c.fill(); }
+      c.strokeStyle = '#5b3a1e'; c.lineWidth = 1.6 * s; c.beginPath(); c.moveTo(x - 8 * s, y - 28 * s); c.lineTo(x - 19 * s, y - 36 * s + Math.sin(t * 2) * s); c.moveTo(x + 8 * s, y - 28 * s); c.lineTo(x + 19 * s, y - 35 * s); c.stroke();
+      c.fillStyle = '#dc2626'; c.fillRect(x - 7 * s, y - 34 * s, 14 * s, 3.2 * s); c.fillRect(x + 3 * s, y - 34 * s, 3.2 * s, 9 * s);
+      c.fillStyle = '#111827'; for (const ex of [-2.6, 2.6]) { c.beginPath(); c.arc(x + ex * s, y - 42 * s, 1.1 * s, 0, 6.283); c.fill(); }
+      for (const by of [-24, -18]) { c.beginPath(); c.arc(x, y + by * s, 1.2 * s, 0, 6.283); c.fill(); }
+      c.fillStyle = '#f97316'; c.beginPath(); c.moveTo(x, y - 40 * s); c.lineTo(x + 7 * s, y - 39 * s); c.lineTo(x, y - 38.2 * s); c.fill();
+      c.fillStyle = '#1f2937'; c.fillRect(x - 6 * s, y - 49 * s, 12 * s, 3 * s); c.fillRect(x - 4.2 * s, y - 56 * s, 8.4 * s, 7.5 * s);
     }
     // лёгкий снег поверх экрана мини-игры (w, h — в пикселях холста)
     function nySnowLayer(c, w, h, t, a, d) {

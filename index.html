@@ -21385,9 +21385,9 @@
         }
       }
       // дождь, снег, туман и вспышки — поверх экрана
-      function drawWeather(c, w, h) {
+      function drawWeather(c, w, h, ox, oy) {
         const W = IP.wx;
-        if (nyOn() && (IP.mode === 'hub' || (IP.mode === 'play' && (!W || !W.k || (W.k === 'snow' && W.a < 0.45))))) nySnowLayer(c, w, h, IP.t, 0.45, R.dpr || 1);
+        if (nyOn() && (IP.mode === 'hub' || (IP.mode === 'play' && (!W || !W.k || (W.k === 'snow' && W.a < 0.45))))) nySnowLayer(c, w, h, IP.t, 0.45, R.dpr || 1, ox, oy);
         if (!W || IP.mode !== 'play') return;
         const a = W.a, d = R.dpr || 1, t = IP.t, lite = FX.lite(), dark = cycLight().dark;
         if (a > 0.01) {
@@ -21396,7 +21396,7 @@
             c.globalCompositeOperation = 'multiply'; c.fillStyle = `rgba(140,150,175,${((st ? 0.32 : 0.22) * a).toFixed(3)})`; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over';
             const n = Math.round((lite ? 60 : 150) * (st ? 1.4 : 1) * a), sl = st ? 9 : 5;
             c.strokeStyle = `rgba(190,215,240,${(0.42 * a).toFixed(3)})`; c.lineWidth = 1.3 * d; c.beginPath();
-            for (let i = 0; i < n; i++) { const sp = 950 + (i % 5) * 120, x = ((i * 137.5 + t * sp * sl / 30) % (w + 60)) - 30, y = ((i * 61.3 + t * sp) % (h + 60)) - 30; c.moveTo(x, y); c.lineTo(x - sl * d, y + 18 * d); }
+            for (let i = 0; i < n; i++) { const sp = 950 + (i % 5) * 120, x = ((((i * 137.5 + t * sp * sl / 30 + (ox || 0)) % (w + 60)) + w + 60) % (w + 60)) - 30, y = ((((i * 61.3 + t * sp + (oy || 0)) % (h + 60)) + h + 60) % (h + 60)) - 30; c.moveTo(x, y); c.lineTo(x - sl * d, y + 18 * d); }
             c.stroke();
             // круги от капель на земле
             c.strokeStyle = `rgba(210,225,245,${(0.3 * a).toFixed(3)})`; c.lineWidth = 1 * d;
@@ -21404,9 +21404,7 @@
             c.globalAlpha = 1;
           } else if (W.k === 'snow') {
             c.fillStyle = `rgba(235,242,255,${(0.1 * a).toFixed(3)})`; c.fillRect(0, 0, w, h);
-            const n = Math.round((lite ? 55 : 130) * a); c.fillStyle = `rgba(255,255,255,${(0.85 * a).toFixed(3)})`; c.beginPath();
-            for (let i = 0; i < n; i++) { const sp = 40 + (i % 7) * 9, x = ((i * 137.5 + Math.sin(t * 0.8 + i) * 28 * d + t * 14) % (w + 20)) - 10, y = ((i * 53.7 + t * sp * d) % (h + 20)) - 10, r = (1.2 + (i % 3) * 0.8) * d; c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); }
-            c.fill();
+            nySnowLayer(c, w, h, t, a, d, ox, oy, true);
           } else if (W.k === 'fog') {
             const col = dark > 0.3 ? '70,76,92' : '205,210,220', m = Math.min(w, h), g = c.createRadialGradient(w / 2, h / 2, m * 0.16, w / 2, h / 2, Math.max(w, h) * 0.62);
             g.addColorStop(0, `rgba(${col},${(0.12 * a).toFixed(3)})`); g.addColorStop(1, `rgba(${col},${(0.88 * a).toFixed(3)})`);
@@ -21889,7 +21887,7 @@
         }
         // ночь (событие) и значки цели события поверх крыш
         if (IP.night || (IP.cyc && IP.mode === 'play')) { c.setTransform(1, 0, 0, 1, 0, 0); drawNight(c, S, ox, oy, sw, shh, v); c.setTransform(S, 0, 0, S, ox, oy); }
-        if ((IP.wx && IP.mode === 'play') || (IP.mode === 'hub' && nyOn())) { c.setTransform(1, 0, 0, 1, 0, 0); drawWeather(c, sw, shh); c.setTransform(S, 0, 0, S, ox, oy); }
+        if ((IP.wx && IP.mode === 'play') || (IP.mode === 'hub' && nyOn())) { c.setTransform(1, 0, 0, 1, 0, 0); drawWeather(c, sw, shh, ox, oy); c.setTransform(S, 0, 0, S, ox, oy); }
         if (IP.mode === 'play') evDrawSky(c);
         else if (IP.mode === 'hub') hubDrawSky(c, v);
         if (IP.scope && (IP.mode === 'play' || IP.mode === 'hub')) drawScope(c);
@@ -26087,9 +26085,9 @@
         if (d.k === 'tree') nyTree(c, d.x, d.y, d.h || 96, MR.t + d.x * 0.01);
         else nySnowman(c, d.x, d.y, 0.95, MR.t + d.y * 0.01);
       }
-      function mrNySnow(c, w, h) {
+      function mrNySnow(c, w, h, ox, oy) {
         if (!nyOn() || (MR.nightType === 'storm' && MR.phase === 'night')) return;
-        nySnowLayer(c, w, h, MR.t, 0.55, R.dpr || 1);
+        nySnowLayer(c, w, h, MR.t, 0.55, R.dpr || 1, ox, oy);
       }
       // ===================== 🖼️ НОЧИ В МУРИНО · кадр, свет, туман, интерфейс, управление =====================
       const A = { hero: null, heroCrop: null, heroMid: null, cache: {} };
@@ -26460,7 +26458,7 @@
         // экран: вспышка боли, джойстик
         c.setTransform(1, 0, 0, 1, 0, 0);
         if (MR.hurtFlash > 0) { const g2 = c.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.25, cv.width / 2, cv.height / 2, cv.height * 0.7); g2.addColorStop(0, 'rgba(220,38,38,0)'); g2.addColorStop(1, `rgba(220,38,38,${MR.hurtFlash})`); c.fillStyle = g2; c.fillRect(0, 0, cv.width, cv.height); }
-        drawRain(c, cv.width, cv.height); mrNySnow(c, cv.width, cv.height);
+        drawRain(c, cv.width, cv.height); mrNySnow(c, cv.width, cv.height, -x0 * S, -y0 * S);
         drawLowHp(cv, c);
         if (MR.joy && MR.mode === 'play') { const d = R.dpr, j = MR.joy; c.globalAlpha = 0.35; c.strokeStyle = '#fff'; c.lineWidth = 2 * d; c.beginPath(); c.arc(j.ox * d, j.oy * d, 56 * d, 0, TAU); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc((j.ox + j.kx) * d, (j.oy + j.ky) * d, 22 * d, 0, TAU); c.fill(); c.globalAlpha = 1; }
       }
@@ -27223,6 +27221,8 @@
 
     // ---------- история обновлений: новые сверху; ru/en ----------
     const CHANGELOG = [
+      { v: '2.83', d: '29.11', ru: 'Снег в мини-играх', en: 'Snow in mini-games', items: [
+        ['Интерпол и Мурино: снег (и дождь в Интерполе) теперь падает в мире, а не прилипает к экрану — при беге снежинки проплывают мимо, ближние быстрее дальних', 'Interpol and Murino: snow (and rain in Interpol) now falls in the world instead of sticking to the screen — as you run, flakes drift past, near ones faster than far ones']] },
       { v: '2.82', d: '29.11', ru: 'Исправления', en: 'Fixes', items: [
         ['Снег на главном экране теперь всегда идёт сам — больше не нужно включать и выключать анимацию фона', 'The snow on the main screen now always falls on its own — no need to toggle the background animation anymore']] },
       { v: '2.81', d: '29.11', ru: 'Зимние карты', en: 'Winter maps', items: [
@@ -27805,10 +27805,12 @@
       c.fillStyle = '#f97316'; c.beginPath(); c.moveTo(x, y - 40 * s); c.lineTo(x + 7 * s, y - 39 * s); c.lineTo(x, y - 38.2 * s); c.fill();
       c.fillStyle = '#1f2937'; c.fillRect(x - 6 * s, y - 49 * s, 12 * s, 3 * s); c.fillRect(x - 4.2 * s, y - 56 * s, 8.4 * s, 7.5 * s);
     }
-    // лёгкий снег поверх экрана мини-игры (w, h — в пикселях холста)
-    function nySnowLayer(c, w, h, t, a, d) {
-      const n = Math.round((state.settings.lite ? 40 : 90) * a); c.fillStyle = `rgba(255,255,255,${(0.8 * a).toFixed(3)})`; c.beginPath();
-      for (let i = 0; i < n; i++) { const sp = 34 + (i % 7) * 8, x = ((i * 137.5 + Math.sin(t * 0.7 + i) * 26 * d + t * 10) % (w + 20)) - 10, y = ((i * 53.7 + t * sp * d) % (h + 20)) - 10, r = (1 + (i % 3) * 0.7) * d; c.moveTo(x + r, y); c.arc(x, y, r, 0, 6.283); }
+    // снег в мини-игре, привязанный к миру: ox, oy — смещение камеры в пикселях холста (экран = мир·S + o).
+    // Каждая снежинка на своей «глубине» k (0.8…1.2) — при движении камеры они проплывают с параллаксом.
+    function nySnowLayer(c, w, h, t, a, d, ox, oy, big) {
+      ox = ox || 0; oy = oy || 0; const W = w + 40, H = h + 40, md = (v, m) => ((v % m) + m) % m;
+      const n = Math.round((state.settings.lite ? 40 : 90) * a * (big ? 1.5 : 1)); c.fillStyle = `rgba(255,255,255,${(0.8 * Math.min(1, a * 1.2)).toFixed(3)})`; c.beginPath();
+      for (let i = 0; i < n; i++) { const k = 0.8 + (i % 5) * 0.1, sp = (34 + (i % 7) * 8) * k, x = md(i * 137.5 * d + Math.sin(t * 0.7 + i) * 26 * d + t * 10 * d + ox * k, W) - 20, y = md(i * 53.7 * d + t * sp * d + oy * k, H) - 20, r = (1 + (i % 3) * 0.7) * d * k * (big ? 1.25 : 1); c.moveTo(x + r, y); c.arc(x, y, r, 0, 6.283); }
       c.fill();
     }
     document.addEventListener('visibilitychange', nySnowRun);

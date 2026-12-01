@@ -4492,7 +4492,9 @@
     .hb-wsel.dis { opacity: 0.45; }
     .st-choice .ip-go small, .st-choice .ia-b small { display: block; font-size: 0.7rem; font-weight: 600; opacity: 0.85; margin-top: 2px; }
     .st-choice p { font-size: 0.85rem; color: #cbd5e1; }
-
+    /* 🎞️ анимации: кнопка ствола при смене */
+    .ip-wpn.pop { animation: ipWpnPop 0.38s cubic-bezier(0.2, 1.6, 0.4, 1); }
+    @keyframes ipWpnPop { 0% { transform: scale(0.72) rotate(-14deg); } 60% { transform: scale(1.08) rotate(3deg); } 100% { transform: none; } }
     /* ===== /🚔 конец стилей ===== */
     /* ===== 🌲 Ночи в Мурино ===== */
     html.mr-open .app, html.mr-open .bottom-nav, html.mr-open .bg-fx { visibility: hidden; }
@@ -23078,6 +23080,146 @@
         c.font = '900 9px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fde68a'; c.fillText(tr('СОПРОТИВЛЕНИЕ'), b.x, b.y - H - 17);
         for (const q of P) { if (!q[0]) continue; c.fillStyle = '#fef3c7'; c.save(); c.translate(x0 + W / 2, b.y - H / 2 - 4); c.rotate(Math.sin(x0) * 0.05); rr(c, -W / 2, -H / 2, W, H, 3); c.fill(); c.font = '16px serif'; c.fillText(q[1], 0, -6); c.fillStyle = '#7f1d1d'; c.font = '900 5.5px system-ui'; c.fillText(tr(q[2]), 0, 12); c.restore(); x0 += W + gap; }
       }; }
+      // ===================== 🎞️ ОТБЕЙСЯ ОТ ИНТЕРПОЛА · анимации: оружие, герой, враги, удары =====================
+      // Оружие: качается при ходьбе и «дышит» стоя, при смене опускается и поднимается, у каждого ствола своя вспышка
+      // на дуле, дымок, нагрев ствола у автоматов и отдача камеры. Герой пружинит на шагах, наклоняется в беге, сжимается
+      // от удара, из-под ног летит пыль. Враги появляются «с подскоком», переваливаются при ходьбе, сплющиваются от
+      // попаданий и, падая, отлетают с вращением. Всё легче в режиме «Лёгкая графика».
+      const easeBack = (k) => { const s = 1.7; k = clamp(k, 0, 1) - 1; return 1 + k * k * ((s + 1) * k + s); };
+      // вспышки на дуле: цвет ядра/края, длина и толщина языков, число языков, отдача камеры, дым, нагрев за выстрел
+      const MF = {
+        sg: { c0: '255,246,200', c1: '255,150,40', len: 44, w: 19, n: 5, cam: 6, smoke: 3 },
+        ar: { c0: '255,244,190', c1: '255,170,60', len: 22, w: 8, n: 3, cam: 1.4, smoke: 1, heat: 0.05 },
+        uz: { c0: '255,240,190', c1: '255,160,50', len: 16, w: 7, n: 3, cam: 1, smoke: 1, heat: 0.04 },
+        sn: { c0: '255,255,230', c1: '255,190,80', len: 46, w: 12, n: 4, cam: 9, smoke: 4 },
+        gl: { c0: '255,232,190', c1: '226,232,240', len: 18, w: 18, n: 6, cam: 7, smoke: 7 },
+        fl: { c0: '191,219,254', c1: '96,165,250', len: 10, w: 9, n: 2, cam: 0.3, smoke: 0, heat: 0.012 },
+        bm: { c0: '255,255,255', c1: '253,224,71', len: 0, w: 0, n: 0, cam: 1.5, smoke: 0 },
+        ts: { c0: '224,242,254', c1: '96,165,250', len: 24, w: 12, n: 6, cam: 2.5, smoke: 0, arc: 1 },
+        rg: { c0: '236,254,255', c1: '34,211,238', len: 40, w: 16, n: 4, cam: 12, smoke: 3, ring: 1 }
+      };
+      const AN = { dead: [] };
+      function anDt(P, key) { const t = IP.t, d = P[key] === undefined ? 0 : clamp(t - P[key], 0, 0.1); P[key] = t; return d; }
+      // выстрел замечаем по самому стволу: у дробовика перезапускается анимация помпы, у остальных — растёт отдача
+      function anShotCheck(P) {
+        const sg = P.wpn === 'sg', shot = P._pw === P.wpn && !P.dead && (sg ? P.anim < (P._pa || 0) - 0.02 : P.kick > (P._pk || 0) + 0.04);
+        P._pa = P.anim; P._pk = P.kick; P._pw = P.wpn;
+        if (!shot) return;
+        const F = MF[P.wpn] || MF.ar, a = P.gunA || 0;
+        P._mf = 0.075; P._mfS = Math.random() * 6.28; P._heat = Math.min(1, (P._heat || 0) + (F.heat || 0));
+        let m; try { m = muzzle(P); } catch (e) { m = [P.x + Math.cos(a) * 30, P.y - 24 + Math.sin(a) * 30]; }
+        const lite = FX.lite();
+        for (let k = 0; k < (lite ? Math.ceil(F.smoke / 2) : F.smoke); k++) part({ t: 'smoke', x: m[0] + rnd(-3, 3), y: m[1] + rnd(-3, 3), vx: Math.cos(a) * rnd(25, 70) + rnd(-12, 12), vy: Math.sin(a) * rnd(25, 70) - rnd(8, 22), life: rnd(0.35, 0.7), max: 0.7, s: rnd(3, 6), col: 'rgba(214,211,209,' });
+        if (F.ring) part({ t: 'ring', x: m[0], y: m[1], r: 4, R: 30, life: 0.25, max: 0.25 });
+        if (isMe(P) && IP.cam && FX.shake()) { IP.cam.x -= Math.cos(a) * F.cam; IP.cam.y -= Math.sin(a) * F.cam; }
+      }
+      // ---------- оружие: покачивание, смена, вспышка, нагрев ----------
+      { const dg0 = drawGun; drawGun = function (c, P) {
+        if (P.dead) return dg0(c, P);
+        const dt = anDt(P, '_gt'); anShotCheck(P);
+        P._mf = Math.max(0, (P._mf || 0) - dt); P._heat = Math.max(0, (P._heat || 0) - dt * 0.55);
+        const [px, py] = gunPivot(P), mv = Math.hypot(P.vx || 0, P.vy || 0) > 20, flip = Math.cos(P.gunA || 0) < 0 ? -1 : 1;
+        const bob = mv ? Math.sin(P.walk * 2) * 1.7 : Math.sin(IP.t * 2.2 + (P.slot || 0)) * 0.7, rot = mv ? Math.sin(P.walk) * 0.05 : 0;
+        const sw = P.swapT > 0 ? Math.min(1, P.swapT / 0.35) : 0;
+        c.save(); c.translate(px, py + bob + sw * 12); c.rotate(rot + sw * 0.8 * flip); c.translate(-px, -py);
+        if (sw > 0 && P.wpn === 'sg') c.globalAlpha = 1 - sw * 0.6;
+        dg0(c, P); c.restore(); c.globalAlpha = 1;
+        if (P._heat > 0.25) drawHeat(c, P);
+        if (P._mf > 0) drawFlash(c, P);
+      }; }
+      function drawFlash(c, P) {
+        const F = MF[P.wpn]; if (!F || !F.len) return;
+        let m; try { m = muzzle(P); } catch (e) { return; }
+        const a = P.gunA || 0, k = P._mf / 0.075, x = m[0], y = m[1];
+        c.save(); c.globalCompositeOperation = 'lighter';
+        const R0 = F.w * 2.4, gr = c.createRadialGradient(x, y, 1, x, y, R0); gr.addColorStop(0, `rgba(${F.c0},${(0.9 * k).toFixed(3)})`); gr.addColorStop(0.45, `rgba(${F.c1},${(0.45 * k).toFixed(3)})`); gr.addColorStop(1, `rgba(${F.c1},0)`);
+        c.fillStyle = gr; c.beginPath(); c.arc(x, y, R0, 0, 7); c.fill();
+        c.translate(x, y); c.rotate(a);
+        for (let i = 0; i < F.n; i++) {
+          const sp = F.n > 1 ? (i - (F.n - 1) / 2) / ((F.n - 1) / 2) : 0, ang = sp * (F.arc ? 1.4 : 0.55) + Math.sin(P._mfS + i * 2.1) * 0.12;
+          const L = F.len * (i === Math.floor(F.n / 2) ? 1 : 0.55 + 0.25 * Math.abs(Math.sin(P._mfS * 3 + i))) * (0.7 + 0.3 * k), W = F.w * 0.35;
+          c.save(); c.rotate(ang); c.fillStyle = `rgba(${F.c1},${(0.85 * k).toFixed(3)})`; c.beginPath(); c.moveTo(0, -W); c.lineTo(L, 0); c.lineTo(0, W); c.closePath(); c.fill();
+          c.fillStyle = `rgba(${F.c0},${k.toFixed(3)})`; c.beginPath(); c.moveTo(0, -W * 0.45); c.lineTo(L * 0.6, 0); c.lineTo(0, W * 0.45); c.closePath(); c.fill(); c.restore();
+        }
+        if (F.arc) { c.strokeStyle = `rgba(${F.c0},${k.toFixed(3)})`; c.lineWidth = 1.5; for (let j = 0; j < 3; j++) { c.beginPath(); let px = 0, py = 0; c.moveTo(0, 0); for (let s = 0; s < 4; s++) { px += F.len / 4; py = rnd(-6, 6); c.lineTo(px, py); } c.stroke(); c.rotate(rnd(-0.9, 0.9)); } }
+        c.fillStyle = `rgba(255,255,255,${k.toFixed(3)})`; c.beginPath(); c.ellipse(F.w * 0.25, 0, F.w * 0.5, F.w * 0.32, 0, 0, 7); c.fill();
+        c.restore();
+      }
+      // нагретый ствол: оранжевое свечение и дымок
+      function drawHeat(c, P) {
+        let m; try { m = muzzle(P); } catch (e) { return; }
+        const [px, py] = gunPivot(P), x = lerp(px, m[0], 0.72), y = lerp(py, m[1], 0.72), h = (P._heat - 0.25) / 0.75;
+        c.save(); c.globalCompositeOperation = 'lighter'; const gr = c.createRadialGradient(x, y, 1, x, y, 14); gr.addColorStop(0, `rgba(251,146,60,${(0.55 * h).toFixed(3)})`); gr.addColorStop(1, 'rgba(239,68,68,0)'); c.fillStyle = gr; c.beginPath(); c.arc(x, y, 14, 0, 7); c.fill(); c.restore();
+        if (!FX.lite() && Math.random() < h * 0.25) part({ t: 'smoke', x: x + rnd(-4, 4), y: y - 2, vx: rnd(-6, 6), vy: rnd(-34, -18), life: 0.6, max: 0.6, s: rnd(2, 3.5), col: 'rgba(203,213,225,' });
+      }
+      // ---------- герой: пружинит на шагах, наклон в беге, сжатие от удара, пыль из-под ног ----------
+      { const dpA = drawPet; drawPet = function (c, P, alpha) {
+        if (P.dead || P.down || (P.rise !== undefined && P.rise < 1) ) return dpA(c, P, alpha);
+        const dt = anDt(P, '_bt');
+        if (P.hp < (P._hp === undefined ? P.hp : P._hp)) P._hit = 0.24; P._hp = P.hp; P._hit = Math.max(0, (P._hit || 0) - dt);
+        const sp = Math.hypot(P.vx || 0, P.vy || 0), mv = sp > 20;
+        let sx = 1, sy = 1;
+        if (mv) { const s = Math.abs(Math.sin(P.walk)); sy = 1 + s * 0.05; sx = 1 - s * 0.03; }
+        else { const b = Math.sin(IP.t * 2.4 + (P.slot || 0)) * 0.018; sy = 1 + b; sx = 1 - b * 0.6; }
+        if (P._hit > 0) { const k = P._hit / 0.24; sx *= 1 + 0.15 * k; sy *= 1 - 0.13 * k; }
+        const lean = clamp((P.vx || 0) * 0.00055, -0.09, 0.09);
+        if (mv && !FX.lite() && P.cineA === undefined) { const st = Math.floor(P.walk / Math.PI); if (st !== P._step) { P._step = st; for (let k = 0; k < (sp > 230 ? 3 : 1); k++) part({ t: 'dust', x: P.x + rnd(-6, 6), y: P.y - 1, vx: -(P.vx || 0) * 0.12 + rnd(-14, 14), vy: rnd(-16, -4), life: 0.4, max: 0.4, s: rnd(2.5, 4.5) }); } }
+        c.save(); c.translate(P.x, P.y); c.rotate(lean); c.scale(sx, sy); c.translate(-P.x, -P.y); dpA(c, P, alpha); c.restore();
+      }; }
+      // ---------- враги: появление с подскоком, походка вперевалку, сплющивание от попаданий ----------
+      { const deA = drawEnemy; drawEnemy = function (c, e) {
+        if (e.type === 'convoy' || e.dead) return deA(c, e);
+        const pop = e.t !== undefined && e.t < 0.32 ? easeBack(e.t / 0.32) : 1, hit = e.flash > 0;
+        const mv = Math.hypot(e.vx || 0, e.vy || 0) > 15, boss = e.type === 'boss';
+        let sx = pop, sy = pop;
+        if (hit) { sx *= boss ? 1.05 : 1.13; sy *= boss ? 0.96 : 0.88; }
+        else if (mv) sy *= 1 + Math.abs(Math.sin(e.walk)) * 0.045;
+        else sy *= 1 + Math.sin(IP.t * 2.5 + e.id) * 0.015;
+        const rot = mv && !boss ? Math.sin(e.walk) * 0.07 : 0;
+        if (Math.abs(sx - 1) < 0.003 && Math.abs(sy - 1) < 0.003 && !rot) return deA(c, e);
+        c.save(); c.translate(e.x, e.y); c.rotate(rot); c.scale(sx, sy); c.translate(-e.x, -e.y); deA(c, e); c.restore();
+      }; }
+      // попадание: искры по направлению выстрела
+      { const he0 = hitEnemy; hitEnemy = function (e, dmg, dx, dy, push, pel) {
+        const r = he0(e, dmg, dx, dy, push, pel);
+        if (e && !FX.lite() && (dx || dy) && (!e._spT || IP.t - e._spT > 0.06)) { e._spT = IP.t; const E = ETYPES[e.skin || e.type] || ETYPES.agent, y = e.y - (E.vr || 18) * 0.7; for (let k = 0; k < 2; k++) part({ t: 'spark', x: e.x - dx * 6, y: y - dy * 6, vx: dx * rnd(120, 230) + rnd(-70, 70), vy: dy * rnd(120, 230) + rnd(-70, 70), life: 0.18, max: 0.18, col: k ? '#fde68a' : '#fff' }); }
+        return r;
+      }; }
+      // гибель: враг отлетает с подскоком и вращением, тает
+      function anDeath(sk, x, y, dx, dy) {
+        const L = AN.dead, max = FX.lite() ? 8 : 22; if (L.length >= max) L.shift();
+        const l = Math.hypot(dx, dy) || 1;
+        L.push({ sk, x, y, vx: dx / l * rnd(90, 160), vy: dy / l * rnd(90, 160), z: 0, vz: rnd(170, 240), rot: 0, vr: rnd(7, 12) * (dx >= 0 ? 1 : -1), t: 0 });
+      }
+      { const ke0 = killEnemy; killEnemy = function (e, pel) {
+        const ok = e && !e.dead && e.type !== 'boss' && e.type !== 'convoy' && !(ETYPES[e.skin || e.type] || {}).fly;
+        const dx = pel && (pel.vx || pel.dx) ? (pel.vx || pel.dx) : e ? e.x - IP.P.x : 1, dy = pel && (pel.vy || pel.dy) ? (pel.vy || pel.dy) : e ? e.y - IP.P.y : 0;
+        ke0(e, pel);
+        if (ok) anDeath(e.skin || e.type, e.x, e.y, dx, dy);
+      }; }
+      { const nfA = netFxPlay; netFxPlay = function (f) { nfA(f); if (f[0] === 'k') { const t = ETK[f[3]] || 'agent'; if (t !== 'boss' && !(ETYPES[t] || {}).fly) anDeath(t, f[1], f[2], f[1] - (IP.me || IP.P).x, f[2] - (IP.me || IP.P).y); } }; }
+      function anDeadTick() {
+        const L = AN.dead; if (!L.length) return; const dt = anDt(AN, '_t');
+        for (const d of L) { d.t += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= 0.9; d.vy *= 0.9; d.vz -= 900 * dt; d.z = Math.max(0, d.z + d.vz * dt); d.rot += d.vr * dt; d.vr *= 0.97; }
+        AN.dead = L.filter(d => d.t < 0.6);
+      }
+      function drawDeath(c, d) {
+        const E = ETYPES[d.sk] || ETYPES.agent, spr = R.spr.enemy && (R.spr.enemy[d.sk] || R.spr.enemy.agent); if (!spr) return;
+        const D = E.vr * 2 + 26, a = d.t < 0.35 ? 1 : 1 - (d.t - 0.35) / 0.25, s = 1 - d.t * 0.35;
+        c.fillStyle = `rgba(0,0,0,${(0.25 * a).toFixed(3)})`; c.beginPath(); c.ellipse(d.x, d.y, E.vr * 0.8 * s, E.vr * 0.3 * s, 0, 0, 7); c.fill();
+        c.save(); c.globalAlpha = Math.max(0, a); c.translate(d.x, d.y - E.vr * 0.62 - d.z); c.rotate(d.rot); c.scale(s, s); c.drawImage(spr, -D / 2, -D / 2, D, D);
+        if (d.t < 0.12 && R.spr.enemyW && R.spr.enemyW[d.sk]) { c.globalAlpha = 0.8 * (1 - d.t / 0.12); c.drawImage(R.spr.enemyW[d.sk], -D / 2, -D / 2, D, D); }
+        c.restore(); c.globalAlpha = 1;
+      }
+      { const sdA = storyDecor; storyDecor = function () { const L = sdA(); if (M.hub || !AN.dead.length) return L; anDeadTick(); const out = L.slice(); for (const d of AN.dead) out.push({ x: d.x, y: d.y + 1, stDecor: 'edeath', d }); return out; }; }
+      { const sddA = storyDecorDraw; storyDecorDraw = function (g, o) { if (o.stDecor === 'edeath') return drawDeath(g, o.d); return sddA(g, o); }; }
+      // ---------- кнопка ствола: «выпрыгивает» при смене ----------
+      { const mtA = marksTick; marksTick = function (dt) {
+        mtA(dt); const P = IP.me || IP.P; if (!P) return;
+        if (P.wpn !== AN.hudW) { const first = AN.hudW === undefined; AN.hudW = P.wpn; const b = $('ipWpn'); if (b && !first) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } }
+      }; }
+      // на новый забег — чистим
+      { const sriA = storyRunInit; storyRunInit = function () { sriA(); AN.dead = []; AN.hudW = undefined; }; }
       // ===================== 🪙 ОТБЕЙСЯ ОТ ИНТЕРПОЛА · бурмалдики и магазины в городе =====================
       // Бурмалдики — деньги только на этот забег (общие на команду): за пойманных агентов и пройденные волны.
       // Тратятся в тематических магазинах прямо на карте; что не потратил — сгорает в конце (или задонать в Студии).
@@ -28866,6 +29008,13 @@
 
     // ---------- история обновлений: новые сверху; ru/en ----------
     const CHANGELOG = [
+      { v: '3.2', d: '01.12', ru: 'Анимации Интерпола: новое всё', en: 'Interpol animations overhaul', items: [
+        ['У каждого ствола своя вспышка на дуле: веер у дробовика, огонь у автоматов, молнии у теслы, кольцо у рейлгана; после выстрела — дымок', 'Every gun has its own muzzle flash: a fan for the shotgun, fire for rifles, lightning for the tesla, a ring for the railgun; smoke after each shot'],
+        ['Автомат и узи нагреваются при долгой стрельбе: ствол светится и дымит', 'The rifle and uzi heat up during long bursts: the barrel glows and smokes'],
+        ['Ствол качается при ходьбе и «дышит» стоя, при смене опускается и поднимается; кнопка смены оружия подпрыгивает', 'Guns sway while walking and breathe while idle, drop and rise when swapped; the swap button pops'],
+        ['Отдача камеры у тяжёлых стволов: снайперка, гранатомёт, рейлган', 'Camera recoil for heavy guns: sniper, grenade launcher, railgun'],
+        ['Герой пружинит на шагах, наклоняется в беге, сжимается от удара, из-под ног летит пыль', 'The hero bounces on steps, leans when running, squashes when hit, kicks up dust'],
+        ['Агенты появляются с подскоком, ходят вперевалку, сплющиваются от попаданий, а падая — отлетают с вращением; искры летят по направлению выстрела', 'Agents pop in, waddle, squash on hits and tumble away when they fall; sparks fly along the shot']] },
       { v: '3.12', d: '01.12', ru: 'Говорит тот мем, чей звук', en: 'The meme you hear is the one you see', items: [
         ['В катсценах на говорящем жителе или герое теперь играет видео именно того мема, чей звук звучит (а не его собственного) — рост тот же', 'In cutscenes the talking resident or hero now plays the video of the very meme you hear (not their own) — same height'],
         ['Вернулись разные голоса: смех, паника, радость — подобраны под реплику, и видно, кто их говорит', 'Varied voices are back: laughter, panic, joy — matched to the line, and you can see who says them']] },

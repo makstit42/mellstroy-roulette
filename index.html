@@ -21949,7 +21949,7 @@
       // запустить видео мема без звука и подождать (до 0.8 с), пока оно реально пойдёт
       function talkPrep(mid, off) {
         const s = talkSlot(mid), v = s.v;
-        s.mid = mid; s.end = performance.now() + 4000; s.t0 = 0; s.smx._mf = null; s.bk = null;
+        s.mid = mid; s.spk = null; s.end = performance.now() + 4000; s.t0 = 0; posterFor(mid); s.smx._mf = null; s.bk = null;
         if (s.src !== mid) { try { setMemeSrc(v, mid); } catch (e) { v.setAttribute('src', voxSrc(mid)); } s.src = mid; }
         try { v.currentTime = off; } catch (e) {}
         v.play().catch(() => {});
@@ -21968,6 +21968,13 @@
         const k = (s.smx._mf && s.smx._mf.k) + '|' + v.currentSrc;
         if (k !== s.bk) { s.bk = k; const g = s.big.getContext('2d'); g.clearRect(0, 0, W, H); g.drawImage(s.sm, 0, 0, W, H); }
         return s.big;
+      }
+      // говорящий в кадре (житель, герой) показывает видео того мема, чей звук сейчас играет: { img, crop } или null
+      function talkFor(n) {
+        if (!n || !TALK.slots.length) return null;
+        const now = performance.now(), s = TALK.slots.find(q => q.spk === n && q.t0 && now < q.end); if (!s) return null;
+        const P = posterFor(s.mid); if (!P) return null;
+        const img = talkImg(s.mid, P.im); return img ? { img, crop: P.crop } : null;
       }
       // громкость голоса того, кто говорит (0..1), — для покачивания кукол Интерпола
       function talkLevel() {
@@ -22023,7 +22030,7 @@
             out.connect(busOut('meme'));
             s.start(now, aoff, dur * rate + 0.05); s.stop(now + dur + 0.08);
             if (an) { TALK.cur = { who: o.who || '', ent: o.ent || null, an, endT: now + dur }; TALK.lvl = 0; }
-            if (vs) { vs.t0 = now; vs.voff = aoff; vs.ac = 1; vs.end = performance.now() + dur * 1000 + 80; setTimeout(() => { if (vs.mid === mid && vs.t0 === now) talkStop(vs, mid); }, dur * 1000 + 120); }
+            if (vs) { vs.spk = o.spk || null; vs.t0 = now; vs.voff = aoff; vs.ac = 1; vs.end = performance.now() + dur * 1000 + 80; setTimeout(() => { if (vs.mid === mid && vs.t0 === now) talkStop(vs, mid); }, dur * 1000 + 120); }
             if (window.__voxLog) window.__voxPlayed = (window.__voxPlayed || 0) + 1;
             if (o.fx === 'radio' && soundEnabled) { noise(0.12, 0.05, 5200, 1800, 'bandpass'); setTimeout(() => { if (soundEnabled) noise(0.1, 0.04, 5200, 1800, 'bandpass'); }, dur * 1000); }
             const me = { s, g, vs, mid }; if (!o.crowd) VOX.cur = me;
@@ -22041,7 +22048,7 @@
         if (spec === 0 || spec === null || who === 'narr' && !spec) return null;
         let mid = null, raw = typeof spec === 'string' && spec.slice(-1) === '!';
         const vid = !INTERPOL_WHO[who];
-        if (typeof spec === 'string' && spec[0] === '#') { const n = c && c.cits && c.cits[+spec.slice(1)]; return n && n.mid ? { mid: n.mid, fx: '', vid: 1, cit: +spec.slice(1) } : null; }
+        if (typeof spec === 'string' && spec[0] === '#') { const k = parseInt(spec.slice(1), 10), n = c && c.cits && c.cits[k], v = spec.split('|')[1]; const m = v ? (v[0] === '@' ? voxMood(v.slice(1), text) : v) : n && n.mid; return m ? { mid: m, fx: '', vid: 1, cit: k, spk: n || null } : null; }
         if (raw) { spec = spec.slice(0, -1); const m = spec[0] === '@' ? voxMood(spec.slice(1), text) : spec; return m ? { mid: m, fx: '', vid } : null; }
         if (typeof spec === 'string') mid = spec[0] === '@' ? voxMood(spec.slice(1), text) : spec;
         else if (who === 'hero') mid = voxHeroMid();
@@ -22050,7 +22057,7 @@
         else if (who === 'gen' || who === 'armor') mid = voxMood('villain', text);
         else if (who === 'agent') mid = voxMood('agent', text);
         else if (who === 'pion') mid = voxMood('surprise', text);
-        return mid ? { mid, fx: VOX_FX[who], vid, cit: who === 'cit' && c && c.cits && c.cits[0] && mid === c.cits[0].mid ? 0 : undefined } : null;
+        return mid ? { mid, fx: VOX_FX[who], vid, cit: who === 'cit' ? 0 : undefined, spk: who === 'hero' ? IP.P : who === 'cit' && c && c.cits ? c.cits[0] : null } : null;
       }
       // голоса толпы: несколько мемов вразнобой, тише
       function voxCrowd(mood, n, x, y, spread) {
@@ -22068,7 +22075,7 @@
         el.hidden = false; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
         clearTimeout(barkT); barkT = setTimeout(() => el.classList.remove('show'), o.ms || 3600);
         let vm = o.vidMid || null;
-        if (voice !== 0) { const v = voxForLine(who, voice, o.c, text); if (v) { voxPlay(v.mid, { fx: v.fx, cut: 1, max: 2.8, who, ent: o.ent, vid: v.vid }); if (v.vid) vm = v.mid; } }
+        if (voice !== 0) { const v = voxForLine(who, voice, o.c, text); if (v) { voxPlay(v.mid, { fx: v.fx, cut: 1, max: 2.8, who, ent: o.ent, vid: v.vid, spk: v.spk }); if (v.vid) vm = v.mid; } }
         portLive(el.querySelector('canvas'), who, vm, o.c || null, o.ms || 3600);
       }
       // ===================== 📖 ОТБЕЙСЯ ОТ ИНТЕРПОЛА · сюжет «Последний мем» =====================
@@ -22136,12 +22143,13 @@
         const nm = who === 'hero' ? heroN() : who === 'cit' ? ((c && c.cits && c.cits[0] && c.cits[0].name) || tr('Житель')) : tr(S.name) + (S.role ? ' · ' + tr(S.role) : '');
         const txt = tr(text).replace(/\{hero\}/g, heroN());
         stPortrait(box.querySelector('canvas'), who, c);
-        $('ipStoryN').textContent = nm; box.classList.toggle('narr', who === 'narr');
+        $('ipStoryN').textContent = nm; box._nm = nm; box.classList.toggle('narr', who === 'narr');
         const tEl = $('ipStoryT'); tEl.textContent = '';
         box.hidden = false; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
         const vv = voxForLine(who, voice, c, text); if (c) c.citK = vv && vv.cit !== undefined ? vv.cit : 0;
         stPortrait(box.querySelector('canvas'), who, c);
-        if (vv) voxPlay(vv.mid, { fx: vv.fx, cut: 1, max: 2.8, late: 1.5, who, vid: vv.vid });
+        if (vv && who === 'cit') { try { const m = memeById(vv.mid); if (m && m.id === vv.mid && m.name) $('ipStoryN').textContent = m.name; } catch (e) {} }
+        if (vv) voxPlay(vv.mid, { fx: vv.fx, cut: 1, max: 2.8, late: 1.5, who, vid: vv.vid, spk: vv.spk });
         portLive(box.querySelector('canvas'), who, vv && vv.vid ? vv.mid : null, c, 3400);
         clearInterval(stTyping); let k = 0; const sp = TXT_SPEED[ST().ts || 'n'];
         if (!sp) { tEl.textContent = txt; return; }
@@ -22180,7 +22188,7 @@
         if (PLIVE.size) PLIVE.raf = requestAnimationFrame(portLoop);
       }
       // жители в сцене говорят своими мемами (видео прямо на них), вразнобой
-      function stCitVox(c, list, o) { list.forEach((i, k) => setTimeout(() => { const n = c.cits && c.cits[i]; if (n && n.mid && IP.cut === c) voxPlay(n.mid, Object.assign({ crowd: 1, vid: 1, vol: 0.7, max: 2.2 }, o || {})); }, k * (300 + Math.random() * 250))); }
+      function stCitVox(c, list, voice, o) { list.forEach((i, k) => setTimeout(() => { const n = c.cits && c.cits[i]; if (!n || IP.cut !== c) return; const m = !voice ? n.mid : VOX_MOOD[voice] ? voxMood(voice, Math.random()) : voice; if (m) voxPlay(m, Object.assign({ crowd: 1, vid: 1, vol: 0.7, max: 2.2, spk: n }, o || {})); }, k * (300 + Math.random() * 250))); }
       function stCard(ch) {
         const { card } = stEls(), C = STORY_CH[ch - 1]; if (!C) return;
         card.innerHTML = `<small>${tr('Глава')} ${C.n}</small><h2>${C.ico} ${tr(C.name)}</h2><p>🎯 ${tr(C.goal)}</p>`;
@@ -22206,7 +22214,7 @@
       function puCit(g, n, x, y, t, o) {
         o = o || {};
         if (!n || !n.img || !n.crop) { g.fillStyle = '#e2e8f0'; g.beginPath(); g.arc(x, y - 18, 12, 0, 7); g.fill(); return; }
-        const live = n.mid && talkImg(n.mid, n.img), cr = n.crop, h = 44 * (o.s || (IP.cut ? 1.3 : 1)), k = h / cr.h, w = cr.w * k, bob = o.dance ? Math.abs(Math.sin(t * 7 + x)) * 7 : o.walk ? Math.abs(Math.sin(t * 8)) * 2.5 : 0;
+        const sv = talkFor(n), live = sv ? sv.img : n.mid && talkImg(n.mid, n.img), cr = sv ? sv.crop : n.crop, h = 44 * (o.s || (IP.cut ? 1.3 : 1)), k = h / cr.h, w = cr.w * k, bob = o.dance ? Math.abs(Math.sin(t * 7 + x)) * 7 : o.walk ? Math.abs(Math.sin(t * 8)) * 2.5 : 0;
         g.globalAlpha = o.a === undefined ? 1 : Math.max(0, o.a);
         g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(x, y, w * 0.32, 5, 0, 0, 7); g.fill();
         g.save(); g.translate(x, y); if (o.face < 0) g.scale(-1, 1); if (o.rot) g.rotate(o.rot); if (o.crouch) g.scale(1, 0.78);
@@ -22281,11 +22289,11 @@
           { d: 8, cam: (A, t) => [A.x, A.y - 50, lerp(0.8, 0.95, t / 8)], dark: 0,
             say: [[0.5, 'narr', 'Когда-то в Бурмалдограде жили мемы — все разновидности Мелстроя.'], [4.2, 'narr', 'Громкие, смешные, свободные. Здесь никто не запрещал смеяться.']],
             title: ['ВСЕЛЕННАЯ МЕМОВ', 'Бурмалдоград'],
-            step: (A, t, dt, c) => { if (t > 1.4 && !c.v1) { c.v1 = 1; stCitVox(c, [0, 2, 4]); } if (t > 5 && !c.v1b) { c.v1b = 1; stCitVox(c, [1, 3, 5]); } },
+            step: (A, t, dt, c) => { if (t > 1.4 && !c.v1) { c.v1 = 1; stCitVox(c, [0, 2, 4], 'laugh'); } if (t > 5 && !c.v1b) { c.v1b = 1; stCitVox(c, [1, 3, 5], 'dance'); } },
             draw: (g, A, t, c) => { const P = [[-150, -40], [-80, 30], [10, -70], [90, 20], [160, -30], [40, 60]]; P.forEach(([dx, dy], i) => puCit(g, c.cits[i], A.x + dx, A.y + dy, t + i, { dance: 1, face: i % 2 ? 1 : -1, say: t > 1.5 + i * 0.7 && t < 3.8 + i * 0.7 && i % 2 === 0 ? ['Бурмалда!', 'Хаха!', 'Йоу!'][i % 3] : '' })); } },
           { d: 9, cam: (A, t) => [A.x, A.y - 60, 0.92],
             say: [[0.6, 'narr', 'Пока не пришёл Интерпол.'], [3.4, 'gen', 'Внимание, мемы! С этой минуты смех — преступление.', 'legendary_34'], [6.4, 'gen', 'Операция «Серьёзность» начинается. Всем — работать.', 'uncommon_23']],
-            step: (A, t, dt, c) => { if (t > 0.3 && !c.f1) { c.f1 = 1; siren(1.6); } if (t > 2.2 && !c.f2) { c.f2 = 1; IP.cam.shake = 6; if (soundEnabled) { noise(0.3, 0.1, 3000, 900, 'bandpass'); } } if (t > 3 && !c.v2) { c.v2 = 1; stCitVox(c, [1, 2, 3], { vol: 0.8 }); } },
+            step: (A, t, dt, c) => { if (t > 0.3 && !c.f1) { c.f1 = 1; siren(1.6); } if (t > 2.2 && !c.f2) { c.f2 = 1; IP.cam.shake = 6; if (soundEnabled) { noise(0.3, 0.1, 3000, 900, 'bandpass'); } } if (t > 3 && !c.v2) { c.v2 = 1; stCitVox(c, [1, 2, 3], 'panic', { vol: 0.8 }); } },
             draw: (g, A, t, c) => {
               const k = easeOut(clamp(t / 2.2, 0, 1));
               drawVan(g, { x: A.x - 520 + 340 * k, y: A.y + 80, dx: 1, dy: 0, light: t }); drawVan(g, { x: A.x + 520 - 340 * k, y: A.y - 120, dx: -1, dy: 0, light: t });
@@ -22294,8 +22302,8 @@
               const run = clamp((t - 3) / 3, 0, 1); [[-80, 30], [90, 20], [40, 60]].forEach(([dx, dy], i) => puCit(g, c.cits[i + 1], A.x + dx - (dx < 0 ? 1 : -1) * 40 * run * (i % 2 ? -1 : 1), A.y + dy + 30 * run, t, { walk: 1, face: dx < 0 ? -1 : 1, say: t > 3.2 && t < 5 && i === 0 ? '😱' : '' }));
             } },
           { d: 10, cam: (A, t) => [A.x + 20, A.y - 20, 1.05],
-            step: (A, t, dt, c) => { if (t > 1.2 && !c.v3) { c.v3 = 1; stCitVox(c, [1], { vol: 0.6, max: 2.4 }); } if (t > 6.5 && !c.v3b) { c.v3b = 1; IP.cam.shake = 4; if (soundEnabled) noise(0.15, 0.12, 900, 200); } },
-            say: [[0.4, 'narr', 'Мемов согнали на Комбинат Серьёзности — таскать ящики с утра до ночи.'], [3.8, 'agent', 'Работать! Кто улыбнётся — поедет в Изолятор!', 'rare_8'], [7, 'cit', 'Я просто пошутил… один раз…', '#4']],
+            step: (A, t, dt, c) => { if (t > 1.2 && !c.v3) { c.v3 = 1; stCitVox(c, [1], 'sad', { vol: 0.6, max: 2.4 }); } if (t > 6.5 && !c.v3b) { c.v3b = 1; IP.cam.shake = 4; if (soundEnabled) noise(0.15, 0.12, 900, 200); } },
+            say: [[0.4, 'narr', 'Мемов согнали на Комбинат Серьёзности — таскать ящики с утра до ночи.'], [3.8, 'agent', 'Работать! Кто улыбнётся — поедет в Изолятор!', 'rare_8'], [7, 'cit', 'Я просто пошутил… один раз…', '#4|epic_35']],
             draw: (g, A, t, c) => {
               for (let i = 0; i < 4; i++) { const ph = (t * 0.12 + i * 0.25) % 1, x = A.x - 200 + ph * 400; puCit(g, c.cits[i], x, A.y + 20 + (i % 2) * 14, t + i, { walk: 1, crate: 1, chain: 1, face: 1 }); }
               puAgent(g, A.x - 40, A.y - 40, t, 1); puAgent(g, A.x + 120, A.y - 30, t, -1, 'swat');
@@ -22305,7 +22313,7 @@
             } },
           { d: 8, cam: (A, t) => [A.x - 30, A.y + 40, 1.1],
             say: [[0.4, 'narr', 'Кто спорил — исчезал в автозаке.'], [4.2, 'narr', 'Город замолчал. Мемы перестали смеяться.']],
-            step: (A, t, dt, c) => { if (t > 1 && !c.v4) { c.v4 = 1; stCitVox(c, [5], { max: 2.8, vol: 0.9 }); } if (t > 4.4 && !c.f3) { c.f3 = 1; siren(1.2); } },
+            step: (A, t, dt, c) => { if (t > 1 && !c.v4) { c.v4 = 1; stCitVox(c, [5], 'uncommon_6', { max: 2.8, vol: 0.9 }); } if (t > 4.4 && !c.f3) { c.f3 = 1; siren(1.2); } },
             draw: (g, A, t, c) => {
               const vx = A.x + 40 - (t > 4.4 ? easeIn((t - 4.4) / 3) * 520 : 0); drawVan(g, { x: vx, y: A.y + 40, dx: t > 4.4 ? -1 : 1, dy: 0, light: t });
               const dr = clamp((t - 1) / 2.6, 0, 1); if (dr < 1) puCit(g, c.cits[5], lerp(A.x - 120, vx, dr), A.y + 90 - dr * 40, t, { walk: 1, face: 1, a: 1 - Math.max(0, dr - 0.8) * 5, say: t > 1 && t < 3 ? 'Отпустите!' : '' });
@@ -22338,7 +22346,7 @@
         ],
         ch4: [
           { d: 8, cam: camAt(30, -20, 1.35),
-            say: [[0.3, 'cit', 'Спасибо, брат! Слушай — Генсек сбежал в лес, на Кордон.', '#2'], [4, 'cit', 'Он запускает «Удаление мемов». Если успеет — нас всех сотрут.', '#2']],
+            say: [[0.3, 'cit', 'Спасибо, брат! Слушай — Генсек сбежал в лес, на Кордон.', '#2|uncommon_13'], [4, 'cit', 'Он запускает «Удаление мемов». Если успеет — нас всех сотрут.', '#2|epic_3']],
             draw: (g, A, t, c) => puCit(g, c.cits[2], A.x + 70, A.y + 10, t, { face: -1 }) },
           { d: 5.5, cam: camAt(0, -30, 1.3),
             say: [[0.3, 'hero', 'Значит, в лес.', 'uncommon_39'], [2.2, 'burm', 'Бери автозак — и газуй!', 'rare_32']] },
@@ -22360,8 +22368,8 @@
           { d: 8, cam: camAt(0, -40, 1.1),
             say: [[0.4, 'narr', 'Вертолёт Генерала рухнул в болото. «Удаление мемов» остановлено.'], [4.4, 'burm', 'Ты сделал это, {hero}! Вселенная мемов жива!', 'rare_26']] },
           { d: 9, cam: (A, t) => [A.x, A.y - 50, lerp(1, 0.85, t / 9)],
-            say: [[0.4, 'narr', 'В Бурмалдограде снова смеются. Экраны показывают мемы, а Комбинат Серьёзности стал хаммамом.'], [5.2, 'cit', 'Мы свободны! БУРМАЛДА!', '#0']],
-            step: (A, t, dt, c) => { if (t > 0.8 && !c.v6) { c.v6 = 1; stCitVox(c, [1, 3, 5]); } if (t > 3.4 && !c.v6b) { c.v6b = 1; stCitVox(c, [2, 4]); } if (Math.random() < dt * 18) part({ t: 'shard', x: A.x + rnd(-200, 200), y: A.y - 220, vx: rnd(-30, 30), vy: rnd(40, 120), rot: Math.random() * 6, vr: rnd(-8, 8), life: 2.2, max: 2.2, s: rnd(4, 7), col: pick(['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#e879f9']) }); },
+            say: [[0.4, 'narr', 'В Бурмалдограде снова смеются. Экраны показывают мемы, а Комбинат Серьёзности стал хаммамом.'], [5.2, 'cit', 'Мы свободны! БУРМАЛДА!', '#0|uncommon_13']],
+            step: (A, t, dt, c) => { if (t > 0.8 && !c.v6) { c.v6 = 1; stCitVox(c, [1, 3, 5], 'dance'); } if (t > 3.4 && !c.v6b) { c.v6b = 1; stCitVox(c, [2, 4], 'laugh'); } if (Math.random() < dt * 18) part({ t: 'shard', x: A.x + rnd(-200, 200), y: A.y - 220, vx: rnd(-30, 30), vy: rnd(40, 120), rot: Math.random() * 6, vr: rnd(-8, 8), life: 2.2, max: 2.2, s: rnd(4, 7), col: pick(['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#e879f9']) }); },
             draw: (g, A, t, c) => { puScreen(g, A.x, A.y - 150, t, true, true); [[-150, -20], [-80, 40], [80, 30], [150, -30], [0, 80], [-30, -60]].forEach(([dx, dy], i) => puCit(g, c.cits[i], A.x + dx, A.y + dy, t + i, { dance: 1, face: i % 2 ? 1 : -1, say: i % 2 === 0 && Math.sin(t * 1.3 + i) > 0.3 ? ['Мы свободны!', 'Бурмалда!', '😂😂😂'][i % 3] : '' })); } },
           { d: 7, cam: camAt(0, -50, 0.9), title: ['ВСЕЛЕННАЯ МЕМОВ СПАСЕНА', 'Спасибо за игру!'] }
         ]
@@ -22515,7 +22523,7 @@
       // 5) Сердце мемов: Интерпол идёт его разбить — не дай
       EV_START.st_core = (ev) => {
         const A = stAnchors(), s = A.camp || { x: IP.P.x + 300, y: IP.P.y }; Object.assign(ev, { x: s.x, y: s.y, lim: 40, hp: 100 });
-        banner('💜 ' + tr('Сердце мемов в опасности!'), 'red', 2600); siren(1.6); showPlace('💜 ' + tr('Интерпол идёт разбить Сердце мемов — защити его 40 секунд')); setTimeout(() => { if (IP.on && IP.mode === 'play') bark('hero', 'Не подпущу!'); }, 1600);
+        banner('💜 ' + tr('Сердце мемов в опасности!'), 'red', 2600); siren(1.6); showPlace('💜 ' + tr('Интерпол идёт разбить Сердце мемов — защити его 40 секунд')); setTimeout(() => { if (IP.on && IP.mode === 'play') bark('hero', 'Не подпущу!', 'legendary_18'); }, 1600);
       };
       EV_STEP.st_core = (ev, dt) => {
         ev.lim -= dt;
@@ -22591,7 +22599,7 @@
         const P = IP.P;
         for (const e of IP.E) if (e.bully) {
           const b = e.bully; b.t -= dt; e.x = b.x; e.y = b.y; e.vx = e.vy = 0; e.face = b.n.x > e.x ? 1 : -1;
-          b.sayT -= dt; if (b.sayT <= 0) { b.sayT = 1.6; floatText(e.x, e.y - 52, tr(pick(BULLY_A)), '#fca5a5', 12); b.n.say = tr(pick(BULLY_C)); b.n.sayT = 1.4; if (!b.vx) { b.vx = 1; voxPlay(voxMood('agent', e.id), { fx: 'mega', x: e.x, y: e.y, crowd: 1, max: 1.8, who: 'agent', ent: e }); setTimeout(() => voxPlay(b.n.mid, { x: b.n.x, y: b.n.y, crowd: 1, max: 1.8, vid: 1 }), 1100); } }
+          b.sayT -= dt; if (b.sayT <= 0) { b.sayT = 1.6; floatText(e.x, e.y - 52, tr(pick(BULLY_A)), '#fca5a5', 12); b.n.say = tr(pick(BULLY_C)); b.n.sayT = 1.4; if (!b.vx) { b.vx = 1; voxPlay(voxMood('agent', e.id), { fx: 'mega', x: e.x, y: e.y, crowd: 1, max: 1.8, who: 'agent', ent: e }); setTimeout(() => voxPlay(Math.random() < 0.5 ? b.n.mid : voxMood('panic', b.n.mid), { x: b.n.x, y: b.n.y, crowd: 1, max: 1.8, vid: 1, spk: b.n }), 1100); } }
           if (b.t <= 0 || Math.hypot(P.x - e.x, P.y - e.y) < 230) { b.n.cower = 0; e.bully = null; }
         }
         IP.bullyT -= dt; if (IP.bullyT > 0) return; IP.bullyT = rnd(9, 16);
@@ -22604,19 +22612,19 @@
       }
       { const ke1 = killEnemy; killEnemy = function (e, pel) {
         const b = e.bully; ke1(e, pel);
-        if (b && b.n && !IP.netCli) { voxPlay(b.n.mid, { x: b.n.x, y: b.n.y, crowd: 1, vid: 1 }); b.n.cower = 0; b.n.say = tr(pick(['Спасибо, брат!', 'Ты спас меня!', 'Бурмалда с тобой!'])); b.n.sayT = 2.5; cashAdd(4, b.n.x, b.n.y); if (IP.run && IP.run.story) stFreed(1, b.n.x, b.n.y); }
+        if (b && b.n && !IP.netCli) { voxPlay(voxMood('thanks', b.n.mid), { x: b.n.x, y: b.n.y, crowd: 1, vid: 1, spk: b.n }); b.n.cower = 0; b.n.say = tr(pick(['Спасибо, брат!', 'Ты спас меня!', 'Бурмалда с тобой!'])); b.n.sayT = 2.5; cashAdd(4, b.n.x, b.n.y); if (IP.run && IP.run.story) stFreed(1, b.n.x, b.n.y); }
       }; }
       // житель в мире говорит своим мемом — видео на нём (если сейчас не играет «мем рядом»)
       { const dnT = drawNpc; drawNpc = function (c, n) {
-        const lv = !n.nv && n.img && n.mid && talkImg(n.mid, n.img); if (!lv) return dnT(c, n);
-        const i0 = n.img; n.img = lv; try { return dnT(c, n); } finally { n.img = i0; }
+        const sv = !n.nv && talkFor(n), lv = sv ? sv.img : !n.nv && n.img && n.mid && talkImg(n.mid, n.img); if (!lv) return dnT(c, n);
+        const i0 = n.img, c0 = n.crop; n.img = lv; if (sv) n.crop = sv.crop; try { return dnT(c, n); } finally { n.img = i0; n.crop = c0; }
       }; }
       // герой (и боты) говорят своим мемом — видео на них, размер тот же
       { const dp0 = drawPet; drawPet = function (c, P, alpha) {
-        const mid = P.img ? P.mid : A.petMid, im = P.img || A.pet, lv = mid && im && talkImg(mid, im);
+        const sv = talkFor(P), mid = P.img ? P.mid : A.petMid, im = P.img || A.pet, lv = sv ? sv.img : mid && im && talkImg(mid, im);
         if (!lv) return dp0(c, P, alpha);
-        if (P.img) { const i0 = P.img; P.img = lv; try { return dp0(c, P, alpha); } finally { P.img = i0; } }
-        const a0 = A.pet; A.pet = lv; try { return dp0(c, P, alpha); } finally { A.pet = a0; }
+        if (P.img) { const i0 = P.img, c0 = P.crop; P.img = lv; if (sv) P.crop = sv.crop; try { return dp0(c, P, alpha); } finally { P.img = i0; P.crop = c0; } }
+        const a0 = A.pet, c0 = A.petCrop; A.pet = lv; if (sv) A.petCrop = sv.crop; try { return dp0(c, P, alpha); } finally { A.pet = a0; A.petCrop = c0; }
       }; }
       // говорящий враг (босс, агент): качается под голос и держит магнитофон
       { const de0 = drawEnemy; drawEnemy = function (c, e) {
@@ -22986,7 +22994,7 @@
           { d: 8, cam: camAt(0, -40, 1.1),
             say: [[0.4, 'narr', 'Вертолёт Генерала рухнул. «Удаление мемов» остановлено… но не для всех.'], [4.4, 'burm', 'Мы победили, {hero}. Но полгорода всё ещё сидит в Изоляторе.', 'rare_62']] },
           { d: 9, cam: (A, t) => [A.x, A.y - 50, lerp(1, 0.9, t / 9)], dark: 0.35,
-            say: [[0.4, 'narr', 'Генсек сбежал в суматохе. Экраны погасли, но смех в Бурмалдограде так и не вернулся.'], [5, 'cit', 'Я… уже не помню, как смеяться.', '#0']],
+            say: [[0.4, 'narr', 'Генсек сбежал в суматохе. Экраны погасли, но смех в Бурмалдограде так и не вернулся.'], [5, 'cit', 'Я… уже не помню, как смеяться.', '#0|@sad']],
             draw: (g, A, t, c) => { puScreen(g, A.x - 120, A.y - 140, t, false, false); puScreen(g, A.x + 120, A.y - 140, t + 2, true, false); [[-80, 30], [40, 50], [120, -10]].forEach(([dx, dy], i) => puCit(g, c.cits[i], A.x + dx, A.y + dy, t, { crouch: 1, face: i % 2 ? 1 : -1 })); } },
           { d: 7, cam: camAt(0, -50, 0.9), title: ['ГОРЬКАЯ ПОБЕДА', 'Освободи больше мемов — и концовка будет другой'] }
         ],
@@ -22994,12 +23002,12 @@
           { d: 8, cam: camAt(0, -40, 1.1),
             say: [[0.4, 'narr', 'Вертолёт Генерала рухнул. «Удаление мемов» остановлено навсегда.'], [4.4, 'burm', 'Ты вытащил всех, {hero}. Каждого! Вселенная мемов снова целая!', 'rare_26']] },
           { d: 9, cam: (A, t) => [A.x, A.y - 50, lerp(1, 0.82, t / 9)],
-            say: [[0.4, 'narr', 'Изолятор пуст. Комбинат стал хаммамом. На каждом экране — мемы.'], [5.2, 'cit', 'БУРМАЛДА! Мы все свободны!', '#0']],
-            step: (A, t, dt, c) => { if (t > 0.8 && !c.v6) { c.v6 = 1; stCitVox(c, [1, 3, 5, 7]); } if (t > 3.4 && !c.v6b) { c.v6b = 1; stCitVox(c, [2, 4, 6]); } if (Math.random() < dt * 24) part({ t: 'shard', x: A.x + rnd(-220, 220), y: A.y - 230, vx: rnd(-30, 30), vy: rnd(40, 120), rot: Math.random() * 6, vr: rnd(-8, 8), life: 2.2, max: 2.2, s: rnd(4, 7), col: pick(['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#e879f9']) }); },
+            say: [[0.4, 'narr', 'Изолятор пуст. Комбинат стал хаммамом. На каждом экране — мемы.'], [5.2, 'cit', 'БУРМАЛДА! Мы все свободны!', '#0|uncommon_13']],
+            step: (A, t, dt, c) => { if (t > 0.8 && !c.v6) { c.v6 = 1; stCitVox(c, [1, 3, 5, 7], 'dance'); } if (t > 3.4 && !c.v6b) { c.v6b = 1; stCitVox(c, [2, 4, 6], 'laugh'); } if (Math.random() < dt * 24) part({ t: 'shard', x: A.x + rnd(-220, 220), y: A.y - 230, vx: rnd(-30, 30), vy: rnd(40, 120), rot: Math.random() * 6, vr: rnd(-8, 8), life: 2.2, max: 2.2, s: rnd(4, 7), col: pick(['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#e879f9']) }); },
             draw: (g, A, t, c) => { puScreen(g, A.x - 150, A.y - 150, t, true, false); puScreen(g, A.x + 150, A.y - 150, t + 1, true, false); [[-170, -10], [-110, 40], [-40, 70], [40, 60], [110, 30], [170, -20], [0, -40], [-70, -50]].forEach(([dx, dy], i) => puCit(g, c.cits[i], A.x + dx, A.y + dy, t + i, { dance: 1, face: i % 2 ? 1 : -1 })); } },
           { d: 8.5, cam: camAt(20, -20, 1.45), screen: HAMMAM,
             say: [[0.4, 'narr', 'А в хаммаме, на верхней полке, сидит бывший Генсек. Кто-то рассказал ему анекдот…'], [4.6, 'gen', 'Ха… ха-ха… Это… СМЕШНО!', 'epic_24!']],
-            step: (A, t, dt, c) => { if (t > 6 && !c.v7) { c.v7 = 1; stCitVox(c, [3], { vol: 0.8 }); } if (Math.random() < dt * 8) part({ t: 'steam', x: A.x + rnd(-80, 80), y: A.y + 20, vx: rnd(-10, 10), vy: rnd(-40, -20), life: 1.2, max: 1.2, s: rnd(8, 14) }); },
+            step: (A, t, dt, c) => { if (t > 6 && !c.v7) { c.v7 = 1; stCitVox(c, [3], 'laugh', { vol: 0.8 }); } if (Math.random() < dt * 8) part({ t: 'steam', x: A.x + rnd(-80, 80), y: A.y + 20, vx: rnd(-10, 10), vy: rnd(-40, -20), life: 1.2, max: 1.2, s: rnd(8, 14) }); },
             draw: (g, A, t, c) => { puGen(g, A.x + 20, A.y + 10, t > 4.6 ? t : 0, -1); puCit(g, c.cits[3], A.x - 50, A.y + 14, t, { face: 1, say: t > 6 ? '😂' : '' }); } },
           { d: 7, cam: camAt(0, -50, 0.9), title: ['ЛУЧШАЯ КОНЦОВКА', 'Вселенная мемов спасена — вся, до последнего мема'] }
         ],
@@ -23016,7 +23024,6 @@
           { d: 7, cam: camAt(0, -50, 0.9), title: ['СЕКРЕТНАЯ КОНЦОВКА', 'Первый мем'] }
         ]
       });
-      for (const k in SCRIPTS) for (const sh of SCRIPTS[k]) for (const l of (sh.say || [])) if (l[1] === 'hero') l.length = 3;
       // ---------- меню тоннеля: главы, кассеты, концовки ----------
       { const tu0 = storyTunnelHTML; storyTunnelHTML = function () {
         const s = ST(), e = s.ends || {}, got = tapesGot().length;
@@ -28859,9 +28866,12 @@
 
     // ---------- история обновлений: новые сверху; ru/en ----------
     const CHANGELOG = [
+      { v: '3.12', d: '01.12', ru: 'Говорит тот мем, чей звук', en: 'The meme you hear is the one you see', items: [
+        ['В катсценах на говорящем жителе или герое теперь играет видео именно того мема, чей звук звучит (а не его собственного) — рост тот же', 'In cutscenes the talking resident or hero now plays the video of the very meme you hear (not their own) — same height'],
+        ['Вернулись разные голоса: смех, паника, радость — подобраны под реплику, и видно, кто их говорит', 'Varied voices are back: laughter, panic, joy — matched to the line, and you can see who says them']] },
       { v: '3.11', d: '01.12', ru: 'Мемы говорят по-настоящему', en: 'Memes really talk', items: [
         ['В катсценах и в бою говорящий мем играет своё видео прямо на себе — губы совпадают со звуком, размер не меняется', 'In cutscenes and fights a talking meme plays its own video right on itself — lips match the sound, the size stays the same'],
-        ['Жители, герой, союзники и освобождённые мемы говорят своими мемами; на портрете в окне реплики тоже идёт видео', 'Residents, the hero, allies and freed memes speak with their own memes; the portrait in the dialogue box plays the video too'],
+        ['На портрете в окне реплики тоже идёт видео говорящего мема', 'The portrait in the dialogue box plays the talking meme\'s video too'],
         ['Когда говорит Интерпол, говорящий агент или босс держит магнитофон и качается в такт голосу; у Генсека на экранах — эквалайзер', 'When Interpol speaks, the talking agent or boss holds a boombox and bobs to the voice; the Gensek on screens gets an equalizer']] },
       { v: '3.1', d: '30.11', ru: 'Голоса мемов, концовки и судьба Тени', en: 'Meme voices, endings and Shadow\'s fate', items: [
         ['Голоса из мемов: герои сюжета говорят настоящими фразами мемов — Бурмалда по рации, Генсек и боссы со злодейским эффектом, толпа смеётся и паникует', 'Meme voices: story characters speak real meme lines — Burmalda over the radio, the Gensek and bosses with a villain effect, crowds laugh and panic'],

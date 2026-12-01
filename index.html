@@ -8498,7 +8498,7 @@
       if (SFX.cache[url]) return Promise.resolve(SFX.cache[url]);
       if (!SFX.loading[url]) {
         SFX.loading[url] = fetch(url).then(r => r.arrayBuffer())
-          .then(ab => new Promise((ok, err) => getAudioCtx().decodeAudioData(ab, ok, err)))
+          .then(ab => new Promise((ok, err) => { const pr = getAudioCtx().decodeAudioData(ab, ok, err); if (pr && pr.catch) pr.catch(() => {}); }))
           .then(b => (SFX.cache[url] = b))
           .catch(e => { delete SFX.loading[url]; throw e; });
       }
@@ -8544,7 +8544,8 @@
         music.gain = ctx.createGain();
         music.gain.gain.value = 0;
         music.lp = ctx.createBiquadFilter(); music.lp.type = 'lowpass'; music.lp.frequency.value = 18000; music.lp.Q.value = 0.7;
-        music.gain.connect(music.lp); music.lp.connect(masterOut(ctx));
+        music.lp.frequency.value = 650; music.dry = ctx.createGain(); music.wet = ctx.createGain(); music.dry.gain.value = 1; music.wet.gain.value = 0;
+        music.gain.connect(music.dry); music.dry.connect(masterOut(ctx)); music.gain.connect(music.lp); music.lp.connect(music.wet); music.wet.connect(masterOut(ctx));
         try { const wob = ctx.createOscillator(); wob.frequency.value = 0.35; music.wobG = ctx.createGain(); music.wobG.gain.value = 0; wob.connect(music.wobG); music.wobG.connect(music.lp.frequency); wob.start(); } catch (e) {}
       }
       return ctx;
@@ -8564,11 +8565,9 @@
       if (on) musicUnderSet.add(key); else musicUnderSet.delete(key);
       const now = musicUnderSet.size > 0;
       if (was !== now && music.lp && audioCtx) {
-        const t = audioCtx.currentTime, f = music.lp.frequency;
-        f.cancelScheduledValues(t); f.setValueAtTime(Math.max(200, f.value), t);
-        f.exponentialRampToValueAtTime(now ? 650 : 18000, t + (now ? 0.45 : 0.4));
-        music.lp.Q.setTargetAtTime(now ? 0.85 : 0.7, t, 0.15);
-        if (music.wobG) music.wobG.gain.setTargetAtTime(now ? 70 : 0, t, now ? 0.3 : 0.1);
+        const t = audioCtx.currentTime;
+        if (music.wet && music.dry) { for (const [gn, v] of [[music.wet, now ? 1 : 0], [music.dry, now ? 0 : 1]]) { gn.gain.cancelScheduledValues(t); gn.gain.setValueAtTime(gn.gain.value, t); gn.gain.setTargetAtTime(v, t, now ? 0.14 : 0.12); } }
+        if (music.wobG) music.wobG.gain.setTargetAtTime(now ? 70 : 0, t, 0.3);
       }
       applyMusicVolume();
     }
@@ -8628,7 +8627,7 @@
     // Скачать и раскодировать трек (с обрезкой тишины по краям)
     function bgmDecode(i) {
       return fetch(bgmUrl(i)).then(r => r.arrayBuffer())
-        .then(ab => new Promise((ok, err) => getAudioCtx().decodeAudioData(ab, ok, err)))
+        .then(ab => new Promise((ok, err) => { const pr = getAudioCtx().decodeAudioData(ab, ok, err); if (pr && pr.catch) pr.catch(() => {}); }))
         .then(bgmTrim);
     }
     function bgmTrim(buf) {
@@ -16610,7 +16609,7 @@
       function nvAudio(url) {
         let p = NV.aud.get(url);
         if (p) { NV.aud.delete(url); NV.aud.set(url, p); return p; }
-        p = fetch(url).then(r => r.arrayBuffer()).then(ab => new Promise((ok, err) => getAudioCtx().decodeAudioData(ab, ok, err))).catch(() => null);
+        p = fetch(url).then(r => r.arrayBuffer()).then(ab => new Promise((ok, err) => { const pr = getAudioCtx().decodeAudioData(ab, ok, err); if (pr && pr.catch) pr.catch(() => {}); })).catch(() => null);
         NV.aud.set(url, p);
         while (NV.aud.size > 6) NV.aud.delete(NV.aud.keys().next().value);
         return p;
@@ -27456,7 +27455,7 @@
       function mvAudio(url) {
         let p = MV.aud.get(url);
         if (p) { MV.aud.delete(url); MV.aud.set(url, p); return p; }
-        p = fetch(url).then(r => r.arrayBuffer()).then(ab => new Promise((ok, err) => getAudioCtx().decodeAudioData(ab, ok, err))).catch(() => null);
+        p = fetch(url).then(r => r.arrayBuffer()).then(ab => new Promise((ok, err) => { const pr = getAudioCtx().decodeAudioData(ab, ok, err); if (pr && pr.catch) pr.catch(() => {}); })).catch(() => null);
         MV.aud.set(url, p);
         while (MV.aud.size > 6) MV.aud.delete(MV.aud.keys().next().value);
         return p;
@@ -29023,6 +29022,8 @@
 
     // ---------- история обновлений: новые сверху; ru/en ----------
     const CHANGELOG = [
+      { v: '3.31', d: '01.12', ru: 'Без визга после меню', en: 'No more squeal after menus', items: [
+        ['Убран неприятный визг музыки после выхода из меню улучшений и паузы: приглушение «под водой» теперь плавно перетекает, а не проезжает фильтром', 'Removed the nasty music squeal after leaving the upgrade menu or pause: the underwater muffle now crossfades instead of sweeping a filter']] },
       { v: '3.3', d: '01.12', ru: 'Свои иконки вместо эмодзи', en: 'Own icons instead of emoji', items: [
         ['Все эмодзи в игре заменены своими иконками в стиле игры — теперь на айфоне и андроиде всё выглядит одинаково', 'All emoji in the game are replaced with our own icons in the game\'s style — iPhone and Android now look the same'],
         ['Иконки — цветные «наклейки» с толстой обводкой; свои лорные: монета Бурмалдограда с «Б», шаурма, хаммам, агент Интерпола в очках, Тень, кассета, банан и другие', 'Icons are colourful stickers with a thick outline; lore ones are custom: the Burmaldograd coin with «Б», shawarma, hammam, the Interpol agent in shades, Shadow, the tape, the banana and more'],

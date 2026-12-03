@@ -4792,9 +4792,11 @@
   --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --color-paper: oklch(14% 0.04 312); --color-paper-2: oklch(18.5% 0.042 312); --color-paper-3: oklch(23% 0.045 312);
+  /* the theme's own surfaces (set by the theme picker on :root) drive every well, card and bar */
+  --bg-top: oklch(18.5% 0.042 312); --bg-bottom: oklch(14% 0.04 312); --card: oklch(18.5% 0.042 312); --card-dark: oklch(14% 0.04 312); --border: oklch(34% 0.05 312);
+  --color-paper: var(--card-dark); --color-paper-2: var(--card); --color-paper-3: color-mix(in oklab, var(--card) 86%, var(--color-ink));
   --color-ink: oklch(95% 0.014 315); --color-ink-2: oklch(87% 0.018 315); --color-muted: oklch(71% 0.024 315);
-  --color-rule: oklch(34% 0.05 312); --color-rule-2: oklch(44% 0.05 312);
+  --color-rule: var(--border); --color-rule-2: color-mix(in oklab, var(--border) 72%, var(--color-ink));
   --color-accent: oklch(66% 0.215 40); --color-accent-soft: oklch(80% 0.12 45); --color-accent-deep: oklch(52% 0.19 38);
   --color-accent-2: oklch(88% 0.195 115); --color-accent-2-soft: oklch(93% 0.1 112); --color-accent-ink: oklch(14% 0.04 312);
   --color-focus: oklch(88% 0.195 115);
@@ -4811,8 +4813,7 @@
   --shadow-press: 4px 4px 0 var(--color-accent-2); --shadow-press-down: 1px 1px 0 var(--color-accent-2);
   --shadow-sheet: 8px 8px 0 var(--color-shade);
   /* the app's own names, now pointing at the Arcade palette */
-  --bg-top: var(--color-paper-2); --bg-bottom: var(--color-paper); --card: var(--color-paper-2); --card-dark: var(--color-paper);
-  --border: var(--color-rule); --text: var(--color-ink); --muted: var(--color-muted);
+  --text: var(--color-ink); --muted: var(--color-muted);
   --accent: var(--color-accent); --green: var(--color-ok); --red: var(--color-bad); --gold: var(--color-gold);
   --ease-pop: var(--ease-out);
 }
@@ -29847,6 +29848,8 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
 
     // ---------- история обновлений: новые сверху; ru/en ----------
     const CHANGELOG = [
+      { v: '3.61', d: '03.12', ru: 'Карточки под цвет темы', en: 'Cards match the theme', items: [
+        ['Фон карточек, кнопок, вкладок, окон и нижнего меню теперь подстраивается под выбранную тему: Океан — синий, Изумруд — зелёный, Бордо — красный, свой цвет — тоже', 'Cards, buttons, tabs, sheets and the bottom bar now take their colour from the chosen theme: Ocean is blue, Emerald green, Crimson red, and your own colour works too']] },
       { v: '3.6', d: '03.12', ru: 'Новый облик: Аркада', en: 'New look: Arcade', items: [
         ['Весь интерфейс перерисован: тёмная «аркадная» палитра, рубленые заголовки, кнопки с жёсткой тенью, которые «вдавливаются» при нажатии', 'The whole interface is redrawn: a dark arcade palette, blocky headings, hard-shadow buttons that press in when tapped'],
         ['Свои шрифты с кириллицей — Russo One для заголовков и Golos Text для текста; на айфоне и андроиде выглядят одинаково', 'Own fonts with Cyrillic — Russo One for headings and Golos Text for text; they look the same on iPhone and Android'],

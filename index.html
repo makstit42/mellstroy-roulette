@@ -14843,6 +14843,8 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
     ];
     const lvl = () => getLevelInfo().level;
     const ACH = [
+      { id: 'ghost_win', ico: '🌫', name: 'Быстрее тени', desc: 'Обгони призрака в Интерполе', goal: 1, val: () => (state.ip && state.ip.gh && state.ip.gh.wins) || 0 },
+      { id: 'ghost_5', ico: '🌫', name: 'Охотник за призраками', desc: 'Обгони 5 призраков', goal: 5, val: () => (state.ip && state.ip.gh && state.ip.gh.wins) || 0 },
       { id: 'mk_buy', ico: '🏪', name: 'Покупатель', desc: 'Купи мем на рынке', goal: 1, val: () => state.mkBuys || 0 },
       { id: 'raid_100', ico: '⚔️', name: 'Рейдер', desc: 'Нанеси 100 урона рейд-боссам клана', goal: 100, val: () => state.raidDmg || 0 },
       { id: 'br_6', ico: '👑', name: 'Охотник на боссов', desc: 'Победи 6 боссов в босс-раше', goal: 6, val: () => (state.ip && state.ip.br && state.ip.br.best) || 0 },
@@ -26284,6 +26286,164 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
         try { if (r && !r.admin && !r._raid && !IP.netCli && typeof x4RaidHit === 'function') { const n = r.br ? r.br.killed * 3 : (r.waves || 0); if (n > 0) { r._raid = 1; x4RaidHit('ip', n); } } } catch (e) {}
         return res;
       }; }
+      // ===================== 4.3 · 🌫 ПРИЗРАК ДРУГА =====================
+      // Обычный одиночный забег записывается (3 точки в секунду игрового времени: x, y, карта, волна). Лучший забег уходит на сервер (/ghost/save).
+      // В тоннеле хаба можно выбрать призрака друга, соклановца, игрока из топа или свой лучший забег — он бежит рядом полупрозрачной тенью.
+      const GH_HZ = 3, GH_MAX = 18000;
+      const ghMap = () => (M.sewer ? 3 : M.forest ? 2 : 1);
+      const ghOk = (r) => !!(r && !r.br && !r.daily && !r.weekly && !r.chStart && !r.admin && !IP.netRun && !IP.netCli && !NET.code);
+      function ghSt() { const s = (state.ip = state.ip || {}); s.gh = s.gh || { w: 0, d: 0, runs: 0, wins: 0 }; return s.gh; }
+      function ghPack(rec) {
+        const n = rec.length / 4, u = new Uint8Array(2 + n * 6), dv = new DataView(u.buffer); u[0] = 1; u[1] = GH_HZ;
+        for (let i = 0; i < n; i++) { const o = 2 + i * 6; dv.setInt16(o, rec[i * 4], true); dv.setInt16(o + 2, rec[i * 4 + 1], true); u[o + 4] = rec[i * 4 + 2]; u[o + 5] = rec[i * 4 + 3]; }
+        let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+        return btoa(s);
+      }
+      function ghUnpack(b64) {
+        const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+        if (u.length < 8 || u[0] !== 1) return null;
+        const dv = new DataView(u.buffer), n = Math.floor((u.length - 2) / 6), out = { hz: u[1] || GH_HZ, n, x: new Float32Array(n), y: new Float32Array(n), m: new Uint8Array(n), w: new Uint8Array(n) };
+        for (let i = 0; i < n; i++) { const o = 2 + i * 6; out.x[i] = dv.getInt16(o, true) * 2; out.y[i] = dv.getInt16(o + 2, true) * 2; out.m[i] = u[o + 4]; out.w[i] = u[o + 5]; }
+        return out;
+      }
+      // ---------- запись ----------
+      { const sriG = storyRunInit; storyRunInit = function () {
+        sriG();
+        const r = IP.run; if (!r) return;
+        const g = IP.ghPending; IP.ghPending = null;
+        r.ghRec = ghOk(r) ? { t: 0, next: 0, d: [] } : null;
+        r.ghost = g && ghOk(r) ? Object.assign({}, g, { done: 0 }) : null;
+        if (r.ghost) setTimeout(() => { if (IP.on && IP.mode === 'play' && IP.run && IP.run.ghost) showPlace('🌫 ' + tr('С тобой бежит призрак') + ': ' + r.ghost.name); }, 2600);
+      }; }
+      { const stG = step; step = function (dt) {
+        const r = IP.run, P = IP.P;
+        if (r && P && IP.mode === 'play' && (r.ghRec || r.ghost)) {
+          const R0 = r.ghRec || r.ghost; R0.t = (R0.t || 0) + dt; if (r.ghRec && r.ghost) r.ghost.t = r.ghRec.t;
+          const G = r.ghRec;
+          if (G && G.t >= G.next && G.d.length < GH_MAX * 4) {
+            G.next += 1 / GH_HZ;
+            G.d.push(Math.max(-32000, Math.min(32000, Math.round(P.x / 2))), Math.max(-32000, Math.min(32000, Math.round(P.y / 2))), ghMap(), Math.min(255, IP.wave || 0));
+          }
+        }
+        return stG(dt);
+      }; }
+      // ---------- конец забега: сохранить лучший ----------
+      { const frG = finishRun; finishRun = function () {
+        const r = IP.run, res = frG();
+        try {
+          if (r && r.ghRec && !r._ghSent && r.ghRec.d.length >= 8) {
+            r._ghSent = 1; const st = ghSt(), w = r.waves || 0, d = Math.round(r.ghRec.t); st.runs++;
+            if (r.ghost) { r.ghRes = w > r.ghost.waves ? 1 : w === r.ghost.waves ? 0 : -1; if (r.ghRes > 0) st.wins++; }
+            const better = w >= 3 && (w > st.w || (w === st.w && d < st.d));
+            if (better && typeof x4On === 'function' && x4On()) {
+              const data = ghPack(r.ghRec.d);
+              socApi('/ghost/save', { waves: w, dur: d, data }).then(x => { if (x && x.ok) { st.w = w; st.d = d; saveState(); } }).catch(() => {});
+            }
+            saveState(); try { achCheck(); } catch (e) {}
+          }
+        } catch (e) {}
+        return res;
+      }; }
+      { const goG = gameOver; gameOver = function () {
+        const r = IP.run; goG();
+        if (!r || !r.ghost || r.ghRes == null) return;
+        const g = r.ghost, info = $('ipOverInfo'), nm = lbEscape(g.name);
+        const t = r.ghRes > 0 ? `🌫 ${tr('Ты обогнал призрака')} <b>${nm}</b>! ${tr('Он дошёл до волны')} ${g.waves}` : r.ghRes === 0 ? `🌫 ${tr('Наравне с призраком')} <b>${nm}</b>: ${tr('волна')} ${g.waves}` : `🌫 ${tr('Призрак')} <b>${nm}</b> ${tr('дошёл дальше: волна')} ${g.waves}`;
+        if (info) info.insertAdjacentHTML('afterbegin', `<div class="gh-res ${r.ghRes > 0 ? 'win' : ''}">${t}</div>`);
+      }; }
+      { const isG = window.ipStart; window.ipStart = function () { if (IP.mode === 'over' && IP.run && IP.run.ghost) { const g = IP.run.ghost; IP.ghPending = { name: g.name, waves: g.waves, dur: g.dur, rec: g.rec }; } return isG.apply(this, arguments); }; }   // «Сразу ещё забег» — с тем же призраком
+      // ---------- где призрак сейчас ----------
+      function ghNow() {
+        const r = IP.run, g = r && r.ghost; if (!g || !g.rec) return null;
+        const R = g.rec, f = (g.t || 0) * R.hz, i = Math.floor(f);
+        if (i >= R.n - 1) return { end: 1, x: R.x[R.n - 1], y: R.y[R.n - 1], m: R.m[R.n - 1], w: R.w[R.n - 1] };
+        const k = f - i, same = R.m[i] === R.m[i + 1] && Math.hypot(R.x[i + 1] - R.x[i], R.y[i + 1] - R.y[i]) < 300;
+        return { x: same ? R.x[i] + (R.x[i + 1] - R.x[i]) * k : R.x[i], y: same ? R.y[i] + (R.y[i + 1] - R.y[i]) * k : R.y[i], m: R.m[i], w: R.w[i], dx: R.x[i + 1] - R.x[i] };
+      }
+      function drawGhost(c, v) {
+        const p = ghNow(); if (!p || p.m !== ghMap()) return;
+        const g = IP.run.ghost, tm = performance.now() / 1000, a = p.end ? 0.28 : 0.55;
+        if (inView(p.x, p.y, 60, v)) {
+          const x = p.x, y = p.y + Math.sin(tm * 3) * 3;
+          c.save(); c.globalAlpha = a;
+          c.fillStyle = '#e0f2fe'; c.strokeStyle = '#7dd3fc'; c.lineWidth = 2;
+          c.beginPath(); c.arc(x, y - 14, 13, Math.PI, 0); c.lineTo(x + 13, y + 6);
+          for (let q = 0; q < 4; q++) { const bx = x + 13 - (q + 0.5) * 6.5; c.quadraticCurveTo(bx, y + (q % 2 ? 1 : 11) + Math.sin(tm * 6 + q) * 2, x + 13 - (q + 1) * 6.5, y + 6); }
+          c.closePath(); c.fill(); c.stroke();
+          const ex = (p.dx || 0) > 0 ? 2 : (p.dx || 0) < 0 ? -2 : 0;
+          c.fillStyle = '#0f172a'; c.beginPath(); c.ellipse(x - 5 + ex, y - 15, 2.6, 3.6, 0, 0, 7); c.ellipse(x + 5 + ex, y - 15, 2.6, 3.6, 0, 0, 7); c.fill();
+          c.globalAlpha = Math.min(1, a + 0.3); c.font = '900 11px system-ui, sans-serif'; c.textAlign = 'center';
+          c.lineWidth = 3; c.strokeStyle = 'rgba(8,12,22,0.8)'; const lbl = String(g.name).slice(0, 16) + (p.end ? ' · ' + tr('финиш') : '');
+          c.strokeText(lbl, x, y - 34); c.fillStyle = '#bae6fd'; c.fillText(lbl, x, y - 34);
+          c.restore();
+        } else if (!p.end) {
+          // стрелка у края экрана — в сторону призрака
+          const cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2, dx = p.x - cx, dy = p.y - cy, mx = (v.x1 - v.x0) / 2 * 0.88, my = (v.y1 - v.y0) / 2 * 0.84;
+          const s = Math.min(mx / Math.max(1e-3, Math.abs(dx)), my / Math.max(1e-3, Math.abs(dy))), ax = cx + dx * s, ay = cy + dy * s, ang = Math.atan2(dy, dx), sc = (v.x1 - v.x0) / 400;
+          c.save(); c.translate(ax, ay); c.rotate(ang); c.scale(sc, sc); c.globalAlpha = 0.75;
+          c.fillStyle = '#bae6fd'; c.strokeStyle = 'rgba(8,12,22,0.8)'; c.lineWidth = 2;
+          c.beginPath(); c.moveTo(12, 0); c.lineTo(-7, -8); c.lineTo(-3, 0); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke();
+          c.restore();
+        }
+      }
+      { const dhG = drawHelis; drawHelis = function (c, v) { dhG(c, v); try { if (IP.mode === 'play' && IP.run && IP.run.ghost) drawGhost(c, v); } catch (e) {} }; }
+      { const hG = hud; hud = function () {
+        hG();
+        let el = $('ipGhost');
+        const g = IP.run && IP.mode === 'play' && IP.run.ghost;
+        if (!g) { if (el && !el.hidden) el.hidden = true; return; }
+        if (!el) { el = document.createElement('div'); el.id = 'ipGhost'; el.className = 'ip-ghost'; ($('ipHud') || document.body).appendChild(el); }
+        el.hidden = false;
+        const p = ghNow(), where = p && p.m !== ghMap() ? (p.m === 3 ? ' 🕳' : p.m === 2 ? ' 🌲' : ' 🏙') : '';
+        setHTML('ipGhost', `🌫 <b>${lbEscape(String(g.name).slice(0, 14))}</b> ${p ? (p.end ? tr('финиш') + ' · ' : '') + tr('волна') + ' ' + p.w + where : ''}`);
+      }; }
+      // ---------- выбор призрака в тоннеле ----------
+      function ghTunnelHTML() {
+        if (IP.netRun || NET.code) return '';
+        const st = ghSt();
+        return `<div class="hb-sec">🌫 ${tr('Забег с призраком')}</div><div class="hb-note">${tr('Рядом бежит тень лучшего забега друга, соклановца или игрока из топа — видно, где он был и на какой волне. Обгони его! Твой лучший забег (от 3 волн) сохраняется сам.')}${st.w ? `<br>🌫 ${tr('Твой призрак')}: ${tr('волна')} <b>${st.w}</b>` : ''}${st.wins ? ` · ${tr('обогнал')}: <b>${st.wins}</b>` : ''}</div>
+          <div class="hb-wsels"><button class="hb-wsel" onclick="ipGhostPick()">🌫 ${tr('Выбрать призрака')}</button></div>`;
+      }
+      { const tuG = storyTunnelHTML; storyTunnelHTML = function () { return tuG() + ghTunnelHTML(); }; }
+      const ghFmt = (s) => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+      window.ipGhostPick = async function () {
+        let el = $('ipGhList'); if (!el) { el = document.createElement('div'); el.id = 'ipGhList'; el.className = 'ip-admin'; ($('ipGame') || document.body).appendChild(el); }
+        const close = `<button class="ia-b wide" onclick="document.getElementById('ipGhList').hidden = true">✕ ${tr('Закрыть')}</button>`;
+        el.innerHTML = `<div class="ia-box gh-box"><div class="win-t">🌫 ${tr('Забег с призраком')}</div><div class="md-msg">⏳</div>${close}</div>`; el.hidden = false;
+        if (typeof x4On !== 'function' || !x4On()) { el.querySelector('.md-msg').textContent = tr('Призраки работают через бота в Telegram'); return; }
+        try {
+          const d = await socApi('/ghost/list', {});
+          if (!d || !d.ok) throw 0;
+          const TAG = { friend: '🤝 ' + tr('друг'), clan: '🛡 ' + tr('клан'), top: '🏆 ' + tr('топ') };
+          const row = (pid, name, tag, w, dur) => `<button class="gh-row" data-pid="${lbEscape(pid)}" data-name="${lbEscape(name)}"><b>${lbEscape(name)}</b><small>${tag}</small><i>🌊 ${w}</i><small>${ghFmt(dur)}</small></button>`;
+          const rows = (d.mine ? row('me', tr('Мой лучший'), '👤', d.mine.waves, d.mine.dur) : '') + d.ghosts.map(g => row(g.pid, g.name, TAG[g.tag] || '', g.waves, g.dur)).join('');
+          el.querySelector('.md-msg').outerHTML = `<div class="gh-list">${rows || `<div class="hb-note">${tr('Пока никто не сохранил забег. Пройди 3+ волны — и твой призрак появится у друзей.')}</div>`}</div><div class="hb-note">${tr('Призрак повторяет путь и волны того забега. Друзья — те, кого ты позвал или кто позвал тебя.')}</div>`;
+          el.querySelectorAll('.gh-row').forEach(b => { b.onclick = () => ghGo(b.dataset.pid, b.dataset.name, b); });
+        } catch (e) { const m = el.querySelector('.md-msg'); if (m) m.textContent = '⚠️ ' + tr('Нет связи с сервером'); }
+      };
+      async function ghGo(pid, name, btn) {
+        if (netOn() || NET.code) { showToast('🌐 ' + tr('Призрак — только без онлайн-лобби')); return; }
+        if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+        try {
+          const d = await socApi('/ghost/get', { pid });
+          const rec = d && d.ok && d.ghost && ghUnpack(d.ghost.data);
+          if (!rec) throw 0;
+          IP.ghPending = { name, waves: d.ghost.waves, dur: d.ghost.dur, rec };
+          const el = $('ipGhList'); if (el) el.hidden = true;
+          ipHubGo();
+        } catch (e) { showToast('⚠️ ' + tr('Не удалось загрузить призрака')); if (btn) { btn.disabled = false; btn.classList.remove('busy'); } }
+      }
+      window.ipGhostDbg = () => ({ rec: IP.run && IP.run.ghRec && IP.run.ghRec.d.length / 4, ghost: IP.run && IP.run.ghost && ghNow(), pack: ghPack, unpack: ghUnpack });
+      (function ghCss() { const st = document.createElement('style'); st.textContent = `
+        .ip-ghost { position: absolute; right: 10px; top: calc(var(--safe-top, 0px) + 150px); max-width: 150px; font-weight: 800; font-size: 0.74rem; padding: 4px 8px; border-radius: 10px; background: rgba(8, 12, 22, 0.62); border: 1px solid rgba(125, 211, 252, 0.45); color: #e0f2fe; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+        .ip-ghost b { color: #7dd3fc; }
+        .gh-res { background: rgba(125, 211, 252, 0.1); border: 1px solid rgba(125, 211, 252, 0.45); border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; font-weight: 800; font-size: 0.86rem; text-align: center; }
+        .gh-res.win { border-color: #fde047; background: rgba(253, 224, 71, 0.12); }
+        .gh-box { border-color: #7dd3fc; } .gh-list { display: flex; flex-direction: column; gap: 5px; margin: 10px 0; max-height: 58vh; overflow-y: auto; }
+        .gh-row { display: grid; grid-template-columns: 1fr auto auto 3.2em; gap: 8px; align-items: center; background: #1e293b; border: 1px solid #334155; color: #fff; border-radius: 10px; padding: 9px 10px; font: inherit; font-size: 0.84rem; text-align: left; cursor: pointer; }
+        .gh-row:active { transform: scale(0.98); } .gh-row.busy { opacity: 0.5; }
+        .gh-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gh-row i { font-style: normal; font-weight: 900; color: #7dd3fc; } .gh-row small { color: #94a3b8; font-weight: 800; text-align: right; }`;
+        document.head.appendChild(st); })();
       // ===================== 4.1 · 👑 БОСС-РАШ =====================
       // 12 боссов подряд в городе: Генсек → Броня → Тень и снова по кругу, каждый следующий крепче. Между боссами — выбор улучшения.
       // Время идёт только в бою (пауза и выбор улучшений не считаются). Лучший результат недели — в топ (GET /top?by=bossrush).
@@ -32299,6 +32459,11 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
 
     // ---------- история обновлений: новые сверху; ru/en ----------
     const CHANGELOG = [
+      { v: '4.3', d: '05.12', ru: 'Призрак друга', en: 'Friend ghost', items: [
+        ['🌫 Интерпол: забег с призраком — рядом бежит тень лучшего забега друга, соклановца, игрока из топа или твоего собственного', '🌫 Interpol: ghost run — a shadow of the best run of a friend, clanmate, top player or your own runs beside you'],
+        ['Видно, где призрак сейчас и на какой он волне; если он далеко — стрелка у края экрана', 'You see where the ghost is and its wave; an arrow at the screen edge when it is far'],
+        ['Твой лучший забег от 3 волн сохраняется сам и становится призраком для друзей', 'Your best run of 3+ waves is saved automatically and becomes a ghost for friends'],
+        ['2 новых достижения', '2 new achievements']] },
       { v: '4.2', d: '05.12', ru: 'Рынок, наставник и клановый рейд', en: 'Market, mentor and clan raid', items: [
         ['🏪 Рынок мемов: выставь мем за игровые деньги или купи чужой. Цена — от половины до ×3 цены мема, комиссия 10%. Риск → Дуэли → «Рынок мемов»', '🏪 Meme market: list a meme for game money or buy someone else’s. Price from half to ×3 of the meme’s value, 10% fee. Risk → Duels → “Meme market”'],
         ['🎓 Наставник: друг пришёл по твоей ссылке — когда он дойдёт до 5 уровня, выбьет легендарку и переживёт 10 волн в Интерполе, награду получаете оба. Друзья → Наставник', '🎓 Mentor: when a friend who joined via your link reaches level 5, gets a legendary and survives 10 Interpol waves, you both get rewards. Friends → Mentor'],

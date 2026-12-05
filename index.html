@@ -5991,6 +5991,7 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
           <button class="sx-tile sx-t-clan" onclick="sxOpen('clan')"><b>🛡️</b><span>Клан</span><small id="sxClanHint">очки за неделю</small></button>
           <button class="sx-tile sx-t-trade" onclick="sxOpen('trade')"><b>🤝</b><span>Обмен</span><small>мемы с друзьями</small></button>
         </div>
+        <button class="sx-tile mk-tile" onclick="openMarket()"><b>🏪</b><span>Рынок мемов</span><small>купи и продай мем за игровые деньги</small></button>
         <div class="duel-card">
           <div class="duel-title">⚔️ Новая дуэль</div>
           <div class="page-hint">Как батлы кейсов: оба открывают одинаковые кейсы с мемами, у кого дороже выпало — забирает <b>всё</b>. Крутит сервер, подкрутить нельзя.</div>
@@ -6300,6 +6301,7 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
         </div>
         <div class="friends-stat" id="friendsStat"></div>
       </div>
+      <div class="mt-box" id="mtBox"></div>
     </div>
   </div>
 
@@ -6643,6 +6645,13 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
     <div class="modal-box st-box">
       <div class="modal-header"><h2>🖼 Открытка</h2><button class="close-modal-btn" onclick="closeModalById('stModal')">✕</button></div>
       <div id="stBody"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="mkModal">
+    <div class="modal-box mk-box">
+      <div class="modal-header"><h2>🏪 Рынок мемов</h2><button class="close-modal-btn" onclick="closeModalById('mkModal')">✕</button></div>
+      <div id="mkBody"></div>
     </div>
   </div>
 
@@ -14834,6 +14843,8 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
     ];
     const lvl = () => getLevelInfo().level;
     const ACH = [
+      { id: 'mk_buy', ico: '🏪', name: 'Покупатель', desc: 'Купи мем на рынке', goal: 1, val: () => state.mkBuys || 0 },
+      { id: 'raid_100', ico: '⚔️', name: 'Рейдер', desc: 'Нанеси 100 урона рейд-боссам клана', goal: 100, val: () => state.raidDmg || 0 },
       { id: 'br_6', ico: '👑', name: 'Охотник на боссов', desc: 'Победи 6 боссов в босс-раше', goal: 6, val: () => (state.ip && state.ip.br && state.ip.br.best) || 0 },
       { id: 'br_12', ico: '👑', name: 'Босс боссов', desc: 'Пройди весь босс-раш: 12 из 12', goal: 12, val: () => (state.ip && state.ip.br && state.ip.br.best) || 0 },
       { id: 'sets_1', ico: '🃏', name: 'Первый набор', desc: 'Собери любой набор мемов в альбоме', goal: 1, val: () => (typeof setsDoneN === 'function' ? setsDoneN() : 0) },
@@ -26267,6 +26278,12 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
       { const bn0 = banner; banner = function (text, cls, ms) { if (IP.cut && IP.cut.k === 'story') { if (BQ.length < 3 && !BQ.some(q => q[0] === text)) BQ.push([text, cls, ms]); return; } return bn0(text, cls, ms); }; }
       { const ce0 = cineEnd; cineEnd = function () { ce0(); if (IP.cut || !BQ.length) return; const L = BQ.splice(0); L.forEach((q, i) => setTimeout(() => { if (IP.on && !IP.cut) banner(q[0], q[1], q[2]); }, 600 + i * 1900)); }; }
       window.ipCineDbg = () => ({ SCRIPTS, lineNeed });
+      // 4.2: забег Интерпола бьёт рейд-босса клана (волны, в босс-раше — 3 за босса; сервер ограничит)
+      { const frR = finishRun; finishRun = function () {
+        const r = IP.run, res = frR();
+        try { if (r && !r.admin && !r._raid && !IP.netCli && typeof x4RaidHit === 'function') { const n = r.br ? r.br.killed * 3 : (r.waves || 0); if (n > 0) { r._raid = 1; x4RaidHit('ip', n); } } } catch (e) {}
+        return res;
+      }; }
       // ===================== 4.1 · 👑 БОСС-РАШ =====================
       // 12 боссов подряд в городе: Генсек → Броня → Тень и снова по кругу, каждый следующий крепче. Между боссами — выбор улучшения.
       // Время идёт только в бою (пауза и выбор улучшений не считаются). Лучший результат недели — в топ (GET /top?by=bossrush).
@@ -31030,6 +31047,11 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
         const r = MR.run, was = MR.mode === 'play'; go0(why);
         try { if (was && r && MR.net !== 'cli' && typeof LB_URL !== 'undefined' && LB_URL) fetch(LB_URL + '/runstat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({ g: 'mr', w: r.nights || 0, win: why === 'win' || why === 'train' ? 1 : 0 }) }).catch(() => {}); } catch (e) {}
       }; }
+      // 4.2: ночи Мурино бьют рейд-босса клана (×3 урона за ночь; сервер ограничит)
+      { const goR = gameOver; gameOver = function (why) {
+        const r = MR.run, was = MR.mode === 'play'; goR(why);
+        try { if (was && r && MR.net !== 'cli' && !r._raid && (r.nights || 0) > 0 && typeof x4RaidHit === 'function') { r._raid = 1; x4RaidHit('mr', r.nights); } } catch (e) {}
+      }; }
       // ===================== 🖼️ НОЧИ В МУРИНО · кадр, свет, туман, интерфейс, управление =====================
       const A = { hero: null, heroCrop: null, heroMid: null, cache: {} };
       function img(src) { return new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
@@ -32277,6 +32299,11 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
 
     // ---------- история обновлений: новые сверху; ru/en ----------
     const CHANGELOG = [
+      { v: '4.2', d: '05.12', ru: 'Рынок, наставник и клановый рейд', en: 'Market, mentor and clan raid', items: [
+        ['🏪 Рынок мемов: выставь мем за игровые деньги или купи чужой. Цена — от половины до ×3 цены мема, комиссия 10%. Риск → Дуэли → «Рынок мемов»', '🏪 Meme market: list a meme for game money or buy someone else’s. Price from half to ×3 of the meme’s value, 10% fee. Risk → Duels → “Meme market”'],
+        ['🎓 Наставник: друг пришёл по твоей ссылке — когда он дойдёт до 5 уровня, выбьет легендарку и переживёт 10 волн в Интерполе, награду получаете оба. Друзья → Наставник', '🎓 Mentor: when a friend who joined via your link reaches level 5, gets a legendary and survives 10 Interpol waves, you both get rewards. Friends → Mentor'],
+        ['⚔️ Клановый рейд: каждую неделю общий босс клана. Бейте его забегами в Интерполе и ночами в Мурино — победите до понедельника, и каждый получит $30 000', '⚔️ Clan raid: a shared clan boss every week. Hit it with Interpol runs and Murino nights — beat it by Monday and everyone gets $30,000'],
+        ['2 новых достижения', '2 new achievements']] },
       { v: '4.1', d: '05.12', ru: 'Босс-раш', en: 'Boss rush', items: [
         ['👑 Интерпол: босс-раш в тоннеле хаба — 12 боссов подряд, Генсек, Полковник Броня и Агент Тень по кругу, каждый следующий сильнее', '👑 Interpol: boss rush in the hub tunnel — 12 bosses in a row, the General Secretary, Colonel Armor and Agent Shadow in turn, each one tougher'],
         ['Между боссами — улучшение, все твои стволы с собой. Время идёт только в бою', 'An upgrade between bosses, all your guns with you. The clock only runs during fights'],
@@ -33329,6 +33356,189 @@ html.ny .spin-btn::before, html.ny .balance-box::before { display: none; }
       .meme-story { margin-left: 4px; }`;
       const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     })();
+
+    // ===================== 4.2: РЫНОК, НАСТАВНИК, КЛАНОВЫЙ РЕЙД =====================
+    var MK = { tab: 'buy', rid: '', sort: 'new', data: null, sel: null, price: 0, arm: 0, busy: false };
+    var MK_RID = [['', 'Все'], ['common', 'Обычн.'], ['uncommon', 'Необ.'], ['rare', 'Редк.'], ['epic', 'Эпик'], ['legendary', 'Легенд.']];
+    function mkName(it) { const m = memeById(it && it.memeId); return m ? m.name : 'Мем'; }
+    window.openMarket = function () {
+      if (!x4On()) { showToast(socOn() ? '🏪 Рынок скоро заработает' : '🏪 Рынок работает, когда игра открыта через бота в Telegram'); return; }
+      MK.sel = null; MK.arm = 0; document.getElementById('mkModal').classList.add('open'); haptic('light');
+      document.getElementById('mkBody').innerHTML = '<div class="md-msg">⏳</div>';
+      try { mdClaimItems(true); } catch (e) {}
+      mkLoad();
+    };
+    async function mkLoad() {
+      try { MK.data = await socApi('/market/list', { rid: MK.rid, sort: MK.sort }); } catch (e) { MK.data = { error: 'Нет связи с сервером' }; }
+      mkRender();
+    }
+    function mkLotHTML(l) {
+      const it = l.item || {}, r = memeRarity(it.rid), can = !l.mine && state.balance >= l.price;
+      const btn = l.mine ? '<span class="mk-mine">твой лот</span>'
+        : `<button class="mk-buy ${MK.arm === l.id ? 'arm' : ''}" ${can ? '' : 'disabled'} onclick="mkBuy(${l.id})">${MK.arm === l.id ? 'Точно? ' : ''}${fmtMoney(l.price)}</button>`;
+      return `<div class="mk-lot" style="--rc:${r.color}">${memePosterImg(it.memeId)}<div class="mk-li"><b>${lbEscape(mkName(it))}</b><small><span style="color:${r.color}">${r.name}</span> · цена мема ${fmtMoney(it.price)}</small><small>продаёт ${lbEscape(l.seller)}</small></div>${btn}</div>`;
+    }
+    function mkRender() {
+      const body = document.getElementById('mkBody'); if (!body) return;
+      const d = MK.data;
+      const tabs = `<div class="sx-seg mk-tabs">${[['buy', '🛒 Купить'], ['sell', '💰 Продать'], ['mine', '📋 Мои']].map(([k, t]) => `<button class="${MK.tab === k ? 'active' : ''}" onclick="mkTab('${k}')">${t}</button>`).join('')}</div>`;
+      if (!d || d.error) { body.innerHTML = tabs + `<div class="md-msg">⚠️ ${lbEscape((d && d.error) || 'Ошибка')}</div>`; return; }
+      const R = d.rules || { fee: 0.1, minK: 0.5, maxK: 3 };
+      let h = '';
+      if (MK.tab === 'buy') {
+        h = `<div class="sx-seg mk-f">${MK_RID.map(([k, t]) => `<button class="${MK.rid === k ? 'active' : ''}" onclick="mkRid('${k}')">${t}</button>`).join('')}</div>
+          <div class="sx-seg mk-f">${[['new', '🕒 Новые'], ['cheap', 'Дешевле'], ['dear', 'Дороже']].map(([k, t]) => `<button class="${MK.sort === k ? 'active' : ''}" onclick="mkSort('${k}')">${t}</button>`).join('')}</div>
+          <div class="mk-list">${d.lots.length ? d.lots.map(mkLotHTML).join('') : '<div class="lb-empty">Пока никто ничего не продаёт — выставь свой мем!</div>'}</div>
+          <div class="md-hint">Деньги спишутся сразу, мем придёт в хаммам. Только игровые деньги.</div>`;
+      } else if (MK.tab === 'sell') {
+        const list = mdMemeList().filter(p => !p.excl).sort((a, b) => b.sellPrice - a.sellPrice), sel = MK.sel && list.find(p => String(p.id) === MK.sel);
+        let form = '<button class="duel-create sx-go md-wide" disabled>Выбери мем</button>';
+        if (sel) {
+          const base = Math.round(sel.sellPrice), lo = Math.ceil(base * R.minK), hi = Math.floor(base * R.maxK);
+          if (!(MK.price >= lo && MK.price <= hi)) MK.price = Math.round(base * 1.2);
+          const gain = MK.price - Math.round(MK.price * R.fee);
+          form = `<div class="mk-price"><div><b id="mkP">${fmtMoney(MK.price)}</b><small>цена мема ${fmtMoney(base)} · можно от ${fmtMoney(lo)} до ${fmtMoney(hi)}</small></div>
+            <input type="range" min="${lo}" max="${hi}" step="${Math.max(1, Math.round((hi - lo) / 100))}" value="${MK.price}" oninput="mkPriceLive(this.value, ${R.fee})">
+            <div class="mk-quick">${[0.8, 1, 1.2, 1.5, 2].map(k => `<button onclick="mkPrice(${Math.min(hi, Math.max(lo, Math.round(base * k)))})">×${k}</button>`).join('')}</div>
+            <small id="mkGain">Получишь ${fmtMoney(gain)} (комиссия рынка ${Math.round(R.fee * 100)}%)</small></div>
+            <button class="duel-create sx-go md-wide" id="mkSellBtn" onclick="mkSell()">🏪 Выставить за ${fmtMoney(MK.price)}</button>`;
+        }
+        h = `<div class="md-hint">Выбери мем — он уйдёт на рынок на ${R.ttlH || 72} ч. Не купили — вернётся. Снять можно в любой момент.</div>
+          ${list.length ? `<div class="ex-grid">${list.slice(0, 80).map(p => { const m = getPlateMeme(p), r = p.rarity; return `<button class="ex-pick ${sel === p ? 'sel' : ''}" style="--rc:${r.color}" onclick="mkPick('${p.id}')">${memePosterImg(m.id)}<span>${fmtMoney(p.sellPrice)}</span></button>`; }).join('')}</div>` : '<div class="lb-empty">Нет мемов для продажи — любимый и заблокированные не продаются.</div>'}
+          ${form}`;
+      } else {
+        const st = { open: '🟢 на рынке', sold: '✅ продан', cancelled: '↩️ снят', expired: '↩️ вернулся' };
+        h = `<div class="mk-list">${d.mine.length ? d.mine.map(l => { const it = l.item || {}, r = memeRarity(it.rid), bought = !l.mine;
+          return `<div class="mk-lot" style="--rc:${r.color}">${memePosterImg(it.memeId)}<div class="mk-li"><b>${lbEscape(mkName(it))}</b><small>${bought ? '🛒 куплен у ' + lbEscape(l.seller) : st[l.status] || l.status}${l.status === 'sold' && l.mine ? ' · ' + lbEscape(l.buyer || '') + ' · тебе ' + fmtMoney(l.price - l.fee) : ''}</small></div>
+            ${l.mine && l.status === 'open' ? `<button class="mk-buy cancel" onclick="mkCancel(${l.id})">Снять</button>` : `<span class="mk-mine">${fmtMoney(l.price)}</span>`}</div>`; }).join('') : '<div class="lb-empty">Пока нет сделок.</div>'}</div>
+          ${d.rules ? `<div class="md-hint">До ${d.rules.open} лотов сразу, ${d.rules.sellDay} в сутки, покупок — до ${d.rules.buyDay} в сутки. Деньги за проданный мем приходят наградой — забери её в игре.</div>` : ''}`;
+      }
+      body.innerHTML = tabs + h;
+    }
+    window.mkTab = function (t) { MK.tab = t; MK.arm = 0; haptic('select'); mkRender(); };
+    window.mkRid = function (k) { MK.rid = k; haptic('select'); mkLoad(); };
+    window.mkSort = function (k) { MK.sort = k; haptic('select'); mkLoad(); };
+    window.mkPick = function (id) { MK.sel = String(id); MK.price = 0; haptic('select'); mkRender(); };
+    window.mkPriceLive = function (v, fee) {
+      MK.price = Math.round(Number(v) || 0); const g = MK.price - Math.round(MK.price * fee);
+      const a = document.getElementById('mkP'), b = document.getElementById('mkGain'), c = document.getElementById('mkSellBtn');
+      if (a) a.textContent = fmtMoney(MK.price); if (b) b.textContent = `Получишь ${fmtMoney(g)} (комиссия рынка ${Math.round(fee * 100)}%)`; if (c) c.textContent = `🏪 Выставить за ${fmtMoney(MK.price)}`;
+    };
+    window.mkPrice = function (v) { MK.price = Math.round(Number(v) || 0); mkRender(); };
+    window.mkBuy = async function (id) {
+      if (MK.busy) return;
+      const l = MK.data && MK.data.lots.find(x => x.id === id); if (!l) return;
+      if (state.balance < l.price) { showToast('💸 Не хватает денег'); return; }
+      if (isBusy()) { showToast('Дождись окончания крутки'); return; }
+      if (MK.arm !== id) { MK.arm = id; haptic('select'); mkRender(); return; }
+      MK.busy = true; MK.arm = 0;
+      let r = null; try { r = await socApi('/market/buy', { id, have: Math.floor(state.balance) }); } catch (e) { r = { error: 'Нет связи с сервером' }; }
+      MK.busy = false;
+      if (!r.ok) { showToast('⚠️ ' + (r.error || 'Ошибка')); mkLoad(); return; }
+      changeBalance(-r.price); saveState(); updateAllUI(); haptic('success');
+      await mdClaimItems(false);
+      showToast(`🏪 Куплено: «${mkName(l.item)}» за ${fmtMoney(r.price)} — мем в хаммаме`);
+      state.mkBuys = (state.mkBuys || 0) + 1; try { achCheck(); } catch (e) {}
+      mkLoad();
+    };
+    window.mkSell = async function () {
+      if (MK.busy) return;
+      if (typeof mdCheat === 'function' && mdCheat()) { showToast('🏪 С включёнными читами разработчика рынок недоступен'); return; }
+      if (isBusy()) { showToast('Дождись окончания крутки'); return; }
+      const idx = state.garage.findIndex(p => String(p.id) === MK.sel); if (idx === -1) return;
+      const item = state.garage[idx], price = MK.price; MK.busy = true;
+      state.garage.splice(idx, 1); saveState(); updateAllUI();
+      let r = null; try { r = await socApi('/market/sell', { item: mdItemPayload(item), price }); } catch (e) { r = { error: 'Нет связи с сервером' }; }
+      MK.busy = false;
+      if (!r.ok) { state.garage.splice(Math.min(idx, state.garage.length), 0, item); saveState(); updateAllUI(); showToast('⚠️ ' + (r.error || 'Ошибка')); return; }
+      haptic('success'); showToast(`🏪 «${getPlateMeme(item).name}» выставлен за ${fmtMoney(price)}`);
+      state.mkSells = (state.mkSells || 0) + 1;
+      MK.sel = null; MK.tab = 'mine'; mkLoad();
+    };
+    window.mkCancel = async function (id) {
+      if (MK.busy) return; MK.busy = true;
+      try { const r = await socApi('/market/cancel', { id }); if (r.ok) { await mdClaimItems(false); showToast('↩️ Лот снят — мем вернулся в хаммам'); } else showToast('⚠️ ' + (r.error || 'Ошибка')); } catch (e) { showToast('⚠️ Нет связи с сервером'); }
+      MK.busy = false; mkLoad();
+    };
+
+    // ---------- 🎓 наставник (в окне «Друзья») ----------
+    async function mtLoad() {
+      const box = document.getElementById('mtBox'); if (!box) return;
+      if (!x4On()) { box.innerHTML = ''; return; }
+      box.innerHTML = '<div class="duel-sub">🎓 Наставник</div><div class="md-msg small">⏳</div>';
+      let d = null; try { d = await socApi('/mentor/me'); } catch (e) {}
+      if (!d || !d.ok) { box.innerHTML = ''; return; }
+      const steps = (S, who) => `<div class="mt-steps">${S.map(s => `<div class="mt-step ${s.done ? 'done' : ''}"><span>${s.done ? '✅' : '⬜'}</span><b>${lbEscape(s.ru)}</b><small>${fmtMoney(who === 'mentor' ? s.mentor : s.mentee)}</small></div>`).join('')}</div>`;
+      let h = `<div class="duel-sub">🎓 Наставник</div><div class="md-hint">Друг пришёл по твоей ссылке — ты его наставник на 30 дней. Когда он растёт, награду получаете оба: 5 уровень, первая легендарка, 10 волн в Интерполе и бонус за все шаги.</div>`;
+      if (d.mentor) h += `<div class="mt-card"><div class="mt-h">Твой наставник: <b>${lbEscape(d.mentor.name)}</b></div>${steps(d.steps, 'mentee')}</div>`;
+      if (d.mentees.length) h += d.mentees.map(m => `<div class="mt-card ${m.active ? '' : 'off'}"><div class="mt-h">Ученик: <b>${lbEscape(m.name)}</b> · ур. ${m.level} <small>${m.steps.filter(s => s.done).length}/${m.steps.length}${m.active ? '' : ' · время вышло'}</small></div>${steps(m.steps, 'mentor')}</div>`).join('');
+      else h += '<div class="lb-empty">Пока нет учеников — отправь ссылку другу.</div>';
+      box.innerHTML = h;
+    }
+    { const of42 = window.openFriends; window.openFriends = function () { of42.apply(this, arguments); mtLoad(); }; }
+
+    // ---------- ⚔️ клановый рейд ----------
+    var RD = { last: null };
+    var RD_ICO = { gen: '👑', tank: '🛡️', ninja: '🥷', mute: '🔇', rat: '🐀' };
+    function rdHTML(rd) {
+      if (!rd) return '';
+      const pct = Math.max(0, Math.min(100, rd.hp / Math.max(1, rd.max) * 100));
+      const top = rd.top.map((t, i) => `<div class="sx-li ${t.me ? 'me' : ''}"><span>${i + 1}</span><b>${lbEscape(t.name)}</b><i>${t.dmg}</i></div>`).join('');
+      return `<div class="rd-box ${rd.killed ? 'won' : ''}"><div class="duel-sub">⚔️ Рейд недели</div>
+        <div class="rd-boss"><span class="rd-ico">${RD_ICO[rd.boss] || '👑'}</span><div><b>${lbEscape(rd.name.replace(/^\S+\s/, ''))}</b><small>${rd.killed ? '✅ Повержен! Награды разосланы' : `здоровье ${rd.hp} из ${rd.max} · до понедельника <span data-left="${rd.ends}">${sxLeft(rd.ends)}</span>`}</small></div></div>
+        <div class="rd-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+        <div class="md-hint">Бейте босса всем кланом: каждая волна в Интерполе — 1 урон, каждая ночь в Мурино — 3, босс в босс-раше — 3. До ${rd.runCap} за забег и ${rd.dayCap} в день на игрока. Победите до понедельника — каждому, кто нанёс от ${rd.minDmg} урона, ${fmtMoney(rd.prize)}.</div>
+        <div class="rd-my">Твой урон: <b>${rd.my}</b> · сегодня ${rd.today}/${rd.dayCap}</div>
+        ${top ? `<div class="sx-list">${top}</div>` : ''}</div>`;
+    }
+    { const sl42 = sxLoad; sxLoad = async function (arg) {
+      if (SX.view === 'clan' && x4On()) { try { const r = await socApi('/raid/me'); RD.last = r && r.ok ? r.raid : null; } catch (e) {} }
+      return sl42(arg);
+    }; }
+    { const sc42 = sxClanHTML; sxClanHTML = function (c, top) { const h = sc42(c, top); return c && c.ok && c.clan && RD.last ? h + rdHTML(RD.last) : h; }; }
+    window.x4RaidHit = async function (game, n) {
+      if (!x4On() || !(n > 0)) return;
+      try {
+        const r = await socApi('/raid/hit', { game, n: Math.round(n) });
+        if (!r || !r.ok || !r.raid) return;
+        RD.last = r.raid;
+        if (r.killedNow) { showToast(`⚔️ Клан победил рейд-босса! Награда ${fmtMoney(r.raid.prize)} придёт каждому, кто бил`); haptic('success'); }
+        else if (r.dmg > 0) setTimeout(() => showToast(`⚔️ Рейд клана: −${r.dmg} боссу (осталось ${r.raid.hp})`), 2500);
+        state.raidDmg = (state.raidDmg || 0) + (r.dmg || 0); saveState(); try { achCheck(); } catch (e) {}
+      } catch (e) {}
+    };
+
+    (function x42Css() {
+      const st = document.createElement('style'); st.textContent = `
+      .mk-tile { width: 100%; flex-direction: row; justify-content: center; gap: 10px; margin: -2px 0 10px; }
+      .mk-tile b { font-size: 1.3rem; } .mk-tile small { min-height: 0; }
+      .mk-box { max-width: 500px; } .mk-tabs, .mk-f { margin: 6px 0; } .mk-f button { min-width: 44px; font-size: 0.7rem; }
+      .mk-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; max-height: 52vh; overflow-y: auto; }
+      .mk-lot { display: flex; align-items: center; gap: 9px; background: var(--card-dark); border-radius: 12px; padding: 7px 9px; border-left: 3px solid var(--rc); }
+      .mk-lot > img { width: 46px; height: 46px; border-radius: 9px; object-fit: cover; flex: none; }
+      .mk-li { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .mk-li b { font-size: 0.84rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mk-li small { color: var(--muted); font-size: 0.7rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .mk-buy { border: 0; border-radius: 10px; background: #22c55e; color: #052e16; font: inherit; font-weight: 900; font-size: 0.78rem; padding: 8px 10px; cursor: pointer; white-space: nowrap; }
+      .mk-buy.arm { background: #fde047; } .mk-buy:disabled { opacity: 0.45; } .mk-buy.cancel { background: var(--card); color: inherit; border: 1px solid var(--border); }
+      .mk-mine { font-size: 0.72rem; color: var(--muted); font-weight: 800; white-space: nowrap; }
+      .mk-price { display: flex; flex-direction: column; gap: 6px; background: var(--card-dark); border-radius: 12px; padding: 9px; margin-bottom: 8px; }
+      .mk-price > div:first-child { display: flex; flex-direction: column; } .mk-price b { font-size: 1.3rem; color: #fde047; } .mk-price small { color: var(--muted); font-size: 0.72rem; font-weight: 700; }
+      .mk-price input { width: 100%; accent-color: #fde047; }
+      .mk-quick { display: flex; gap: 4px; } .mk-quick button { flex: 1; border: 1px solid var(--border); background: var(--card); color: inherit; font: inherit; font-weight: 800; font-size: 0.72rem; border-radius: 8px; padding: 5px 0; cursor: pointer; }
+      .mt-box { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+      .mt-card { background: var(--card-dark); border-radius: 12px; padding: 8px 10px; } .mt-card.off { opacity: 0.6; }
+      .mt-h { font-size: 0.84rem; margin-bottom: 4px; } .mt-h small { color: var(--muted); font-weight: 800; }
+      .mt-steps { display: flex; flex-direction: column; gap: 3px; }
+      .mt-step { display: grid; grid-template-columns: 1.4em 1fr auto; gap: 6px; align-items: center; font-size: 0.76rem; color: var(--muted); }
+      .mt-step b { font-weight: 700; } .mt-step.done { color: inherit; } .mt-step small { font-weight: 900; color: #86efac; }
+      .rd-box { margin-top: 12px; background: var(--card-dark); border-radius: 14px; padding: 10px; border: 1px solid rgba(239, 68, 68, 0.5); }
+      .rd-box.won { border-color: #22c55e; }
+      .rd-boss { display: flex; align-items: center; gap: 10px; } .rd-ico { font-size: 2rem; }
+      .rd-boss > div { display: flex; flex-direction: column; } .rd-boss small { color: var(--muted); font-size: 0.72rem; font-weight: 700; }
+      .rd-bar { height: 12px; border-radius: 6px; background: rgba(255,255,255,0.08); overflow: hidden; margin: 8px 0; } .rd-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ef4444, #f97316); transition: width 0.6s ease; }
+      .rd-box.won .rd-bar i { background: #22c55e; }
+      .rd-my { font-size: 0.8rem; margin: 4px 0 8px; }`;
+      document.head.appendChild(st); })();
     const FX = { shake: () => state.settings.fxShake !== false, vig: () => state.settings.fxVig !== false, beep: () => state.settings.fxBeep !== false, lite: () => !!state.settings.lite };
     for (const [id, key, def] of [['setFxShake', 'fxShake', true], ['setFxVig', 'fxVig', true], ['setFxBeep', 'fxBeep', true], ['setLite', 'lite', false]]) {
       document.getElementById(id).addEventListener('change', (e) => {

@@ -85,6 +85,11 @@
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--paper-2); color: var(--ink); border: 1.5px solid var(--rule); padding: 8px 14px; border-radius: var(--r-card);
     font-size: 0.85rem; font-weight: 700; opacity: 0; transition: opacity 0.2s; pointer-events: none; box-shadow: 0 10px 30px -10px oklch(8% 0.02 315 / 0.9); }
   .toast.on { opacity: 1; }
+  select { font: inherit; border: 1.5px solid var(--rule-2); background: var(--paper); color: var(--text-primary); border-radius: var(--r-tag); padding: 8px 10px; }
+  .terms { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .terms button { border: 1.5px solid var(--rule-2); border-radius: var(--r-tag); padding: 6px 10px; font: inherit; font-size: 0.8rem; font-weight: 700; background: transparent; color: var(--text-secondary); cursor: pointer; }
+  .terms button.on { background: var(--ember); color: var(--ember-ink); border-color: transparent; }
+  .chip.ban { color: oklch(82% 0.09 20); }
   [hidden] { display: none !important; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
 </style>
@@ -96,6 +101,7 @@
     <button data-t="fb">Отзывы <span class="badge" id="fbBadge" hidden></span></button>
     <button data-t="err">Ошибки <span class="badge" id="errBadge" hidden></span></button>
     <button data-t="pl">Игроки</button>
+    <button data-t="ban">Баны <span class="badge" id="banBadge" hidden></span></button>
   </div>
   <div id="gate" class="empty" hidden></div>
 
@@ -110,6 +116,21 @@
       <div id="qRes"></div>
     </div>
     <div class="card"><h2>Недавно заходили</h2><div id="recent"></div></div>
+  </section>
+  <section id="t-ban" hidden>
+    <div class="card">
+      <h2>🔒 Забанить игрока</h2>
+      <div class="sub">Игрок увидит серый экран с замком, сроком и твоим комментарием. Играть не сможет совсем. Прогресс сохранится.</div>
+      <input id="banId" inputmode="numeric" placeholder="Telegram ID или код профиля">
+      <div id="banWho" class="note"></div>
+      <div class="terms" id="banTerms">
+        <button data-m="60">1 час</button><button data-m="1440" class="on">1 день</button><button data-m="4320">3 дня</button><button data-m="10080">Неделя</button><button data-m="43200">Месяц</button><button data-m="0">Навсегда</button><button data-m="custom">Своё</button>
+      </div>
+      <div class="row" id="banCustom" hidden><input id="banN" type="number" min="1" value="2" style="flex:1"><select id="banU"><option value="1">минут</option><option value="60" selected>часов</option><option value="1440">дней</option></select></div>
+      <textarea id="banWhy" maxlength="500" placeholder="Комментарий для игрока (можно пусто)"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn go" id="banGo">🔒 Забанить</button></div>
+    </div>
+    <div class="card"><h2>Сейчас в бане</h2><div id="banList"></div></div>
   </section>
   <div class="toast" id="toast"></div>
 
@@ -133,7 +154,8 @@
   }
   // ---------- вкладки ----------
   let tab = 'home';
-  $('tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (!b) return; tab = b.dataset.t; for (const x of $('tabs').children) x.classList.toggle('on', x === b); for (const t of ['home', 'fb', 'err', 'pl']) $('t-' + t).hidden = t !== tab; load(tab); });
+  $('tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (!b) return; tab = b.dataset.t; for (const x of $('tabs').children) x.classList.toggle('on', x === b); for (const t of ['home', 'fb', 'err', 'pl', 'ban']) $('t-' + t).hidden = t !== tab; load(tab); });
+  function goTab(t) { const b = document.querySelector(`#tabs button[data-t="${t}"]`); if (b) b.click(); }
 
   // ---------- столбики: одна серия, подсказка при наведении, таблица рядом ----------
   function bars(rows, o) {
@@ -197,7 +219,7 @@
   function playerRow(p) {
     return `<div class="item"><div class="row" style="justify-content:space-between"><b>${esc(p.name)}</b><span class="chip">id ${p.id}</span></div>
       <div class="meta"><span>Ур. ${fmt(p.level)}</span><span>${money(p.balance)}</span>${p.ip_waves ? `<span>🚔 ${p.ip_waves}</span>` : ''}${p.mr_nights ? `<span>🌲 ${p.mr_nights}</span>` : ''}<span>${ago(p.updated_at)}</span></div>
-      <div class="row" style="margin-top:6px"><input type="number" min="1" placeholder="Сумма" data-amt="${p.id}" style="flex:1"><button class="btn go" data-grant="${p.id}">🐦 Выдать</button></div></div>`;
+      <div class="row" style="margin-top:6px"><input type="number" min="1" placeholder="Сумма" data-amt="${p.id}" style="flex:1"><button class="btn go" data-grant="${p.id}">🐦 Выдать</button><button class="btn warn" data-banfor="${p.id}" data-name="${esc(p.name)}">🔒 Бан</button></div></div>`;
   }
   // ---------- Отзывы ----------
   async function loadFb() {
@@ -220,6 +242,32 @@
       <div class="txt err-msg">${esc(e.msg)}</div><div class="meta err-msg">${esc(e.src)}</div>
       <div class="row" style="margin-top:6px"><button class="btn" data-clear="${esc(e.sig)}">Убрать</button></div></div>`).join('');
   }
+  // ---------- Баны ----------
+  const banLeft = (u) => { const s = (u - Date.now()) / 1000; if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' мин'; if (s < 172800) return Math.round(s / 3600) + ' ч'; return Math.round(s / 86400) + ' дн'; };
+  async function loadBans() {
+    const d = await api('/admin/bans'), el = $('banList');
+    $('banBadge').hidden = !d.items.length; $('banBadge').textContent = d.items.length;
+    el.innerHTML = d.items.map(b => `<div class="item">
+      <div class="row" style="justify-content:space-between"><b>${esc(b.name || 'ещё не заходил')}</b><span class="chip">id ${b.user_id}</span></div>
+      <div class="meta"><span class="chip ban">${b.until ? 'до ' + when(b.until) + ' · ещё ' + banLeft(b.until) : 'навсегда'}</span><span>забанен ${when(b.created_at)}</span>${b.ac_trust ? '<span>🤝 свой</span>' : ''}</div>
+      ${b.reason ? `<div class="txt">${esc(b.reason)}</div>` : '<div class="meta">без комментария</div>'}
+      <div class="row" style="margin-top:6px"><button class="btn" data-unban="${b.user_id}" data-name="${esc(b.name || b.user_id)}">🔓 Разбанить</button></div></div>`).join('') || '<div class="empty">Никого</div>';
+  }
+  let banM = '1440';
+  $('banTerms').addEventListener('click', (e) => { const b = e.target.closest('button[data-m]'); if (!b) return; banM = b.dataset.m; for (const x of $('banTerms').children) x.classList.toggle('on', x === b); $('banCustom').hidden = banM !== 'custom'; });
+  function banMinutes() { return banM === 'custom' ? Math.max(1, Math.floor(+$('banN').value || 0)) * +$('banU').value : +banM; }
+  function termText(m) { if (!m) return 'навсегда'; if (m % 1440 === 0) return 'на ' + m / 1440 + ' дн'; if (m % 60 === 0) return 'на ' + m / 60 + ' ч'; return 'на ' + m + ' мин'; }
+  async function doBan() {
+    const target = $('banId').value.trim(), minutes = banMinutes(), reason = $('banWhy').value.trim();
+    if (!target) { toast('Впиши ID игрока'); return; }
+    if (banM === 'custom' && !(+$('banN').value > 0)) { toast('Впиши срок'); return; }
+    if (!confirm(`Забанить ${$('banWho').dataset.name || 'игрока ' + target} ${termText(minutes)}?`)) return;
+    let r = await api('/admin/ban', { target, minutes, reason });
+    if (r.trusted) { if (!confirm(`${r.name} у тебя в «своих» (античит его не трогает). Точно забанить?`)) return; r = await api('/admin/ban', { target, minutes, reason, force: true }); }
+    toast(`🔒 ${r.name || 'id ' + r.id} — ${termText(minutes)}${r.known ? '' : ' (ещё не заходил в игру)'}`);
+    $('banId').value = ''; $('banWhy').value = ''; $('banWho').textContent = ''; delete $('banWho').dataset.name;
+    loadBans();
+  }
   // ---------- действия ----------
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -229,17 +277,21 @@
       else if (b.dataset.done) { await api('/admin/feedback/done', { id: +b.dataset.done }); $('fb' + b.dataset.done).classList.add('done'); b.remove(); toast('Отмечено'); }
       else if (b.dataset.clear !== undefined && b.closest('#t-err')) { if (!b.dataset.clear && !confirm('Удалить все ошибки из списка?')) return; await api('/admin/errors/clear', b.dataset.clear ? { sig: b.dataset.clear } : {}); toast('Убрано'); loadErr(); }
       else if (b.dataset.grant) { const inp = document.querySelector(`[data-amt="${b.dataset.grant}"]`), amount = Math.floor(+inp.value); if (!(amount > 0)) { toast('Введи сумму'); return; } if (!confirm('Выдать ' + money(amount) + '?')) return; const r = await api('/admin/grant', { target: +b.dataset.grant, amount }); inp.value = ''; toast('Выдано ' + money(r.amount) + ' — ' + r.name); }
+      else if (b.dataset.banfor) { goTab('ban'); $('banId').value = b.dataset.banfor; $('banWho').textContent = 'Игрок: ' + b.dataset.name; $('banWho').dataset.name = b.dataset.name; $('banWhy').focus(); }
+      else if (b.id === 'banGo') { b.disabled = true; try { await doBan(); } finally { b.disabled = false; } }
+      else if (b.dataset.unban) { if (!confirm('Разбанить ' + b.dataset.name + '?')) return; await api('/admin/unban', { target: +b.dataset.unban }); toast('🔓 Разбанен'); loadBans(); }
       else if (b.id === 'qGo') { const q = $('q').value.trim(); if (!q) return; const r = await api('/admin/find', { q }); $('qRes').innerHTML = r.players.map(playerRow).join('') || '<div class="empty">Никого не нашёл</div>'; }
     } catch (err) { b.disabled = false; toast('Ошибка: ' + err.message); }
   });
+  $('banId').addEventListener('input', () => { $('banWho').textContent = ''; delete $('banWho').dataset.name; });
   $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('qGo').click(); });
   const loaded = {};
   async function load(t) {
-    try { if (t === 'home' || t === 'pl') { if (!loaded.home || t === 'home') await loadHome(); loaded.home = 1; } if (t === 'fb') await loadFb(); if (t === 'err') await loadErr(); }
+    try { if (t === 'home' || t === 'pl') { if (!loaded.home || t === 'home') await loadHome(); loaded.home = 1; } if (t === 'fb') await loadFb(); if (t === 'err') await loadErr(); if (t === 'ban') await loadBans(); }
     catch (err) { const g = $('gate'); g.hidden = false; g.textContent = /автора/.test(err.message) ? '🔒 Панель только для автора игры.' : 'Не получилось загрузить: ' + err.message; }
   }
-  if (!initData) { const g = $('gate'); g.hidden = false; g.innerHTML = '🔒 Открой панель из бота: напиши ему <b>/panel</b> и нажми кнопку.'; for (const s of ['home', 'fb', 'err', 'pl']) $('t-' + s).hidden = true; $('tabs').hidden = true; }
-  else load('home');
+  if (!initData) { const g = $('gate'); g.hidden = false; g.innerHTML = '🔒 Открой панель из бота: напиши ему <b>/panel</b> и нажми кнопку.'; for (const s of ['home', 'fb', 'err', 'pl', 'ban']) $('t-' + s).hidden = true; $('tabs').hidden = true; }
+  else { load('home'); loadBans().catch(() => {}); }
 })();
 </script>
 </body>

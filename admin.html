@@ -120,7 +120,7 @@
   <section id="t-ban" hidden>
     <div class="card">
       <h2>🔒 Забанить игрока</h2>
-      <div class="sub">Игрок увидит серый экран с замком, сроком и твоим комментарием. Играть не сможет совсем. Прогресс сохранится.</div>
+      <div class="sub">Игрок увидит серый экран с замком, сроком и твоим комментарием. Срабатывает за секунды, из кооператива и ПВП выкидывает сразу. Прогресс сохранится.</div>
       <input id="banId" inputmode="numeric" placeholder="Telegram ID или код профиля">
       <div id="banWho" class="note"></div>
       <div class="terms" id="banTerms">
@@ -264,7 +264,7 @@
     if (!confirm(`Забанить ${$('banWho').dataset.name || 'игрока ' + target} ${termText(minutes)}?`)) return;
     let r = await api('/admin/ban', { target, minutes, reason });
     if (r.trusted) { if (!confirm(`${r.name} у тебя в «своих» (античит его не трогает). Точно забанить?`)) return; r = await api('/admin/ban', { target, minutes, reason, force: true }); }
-    toast(`🔒 ${r.name || 'id ' + r.id} — ${termText(minutes)}${r.known ? '' : ' (ещё не заходил в игру)'}`);
+    toast(`🔒 ${r.name || 'id ' + r.id} — ${termText(minutes)}${r.known ? '' : ' (ещё не заходил в игру)'}${r.kicked ? ' · выкинут из комнаты' : ''}`);
     $('banId').value = ''; $('banWhy').value = ''; $('banWho').textContent = ''; delete $('banWho').dataset.name;
     loadBans();
   }

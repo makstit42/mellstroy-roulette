@@ -778,7 +778,7 @@
             break;
           case 'ckshop':   // киоск с паками: полосатый навес и прилавок
             sh(x + 4, y + 6, w - 4, h - 4, 4); c.fillStyle = '#1e1b4b'; rr(c, x + 2, y + 2, w - 4, h - 6, 4); c.fill();
-            for (let k = 0; k < 8; k++) { c.fillStyle = k % 2 ? '#facc15' : '#db2777'; c.fillRect(x + 2 + k * (w - 4) / 8, y + 2, (w - 4) / 8, h - 26); c.beginPath(); c.arc(x + 2 + (k + 0.5) * (w - 4) / 8, y + h - 24, (w - 4) / 16, 0, Math.PI); c.fill(); }
+            for (let k = 0; k < 8; k++) { c.fillStyle = k % 2 ? '#facc15' : '#db2777'; c.fillRect(x + 2 + k * (w - 4) / 8, y + 2, (w - 4) / 8, h - 40); c.beginPath(); c.arc(x + 2 + (k + 0.5) * (w - 4) / 8, y + h - 38, (w - 4) / 16, 0, Math.PI); c.fill(); }
             c.fillStyle = '#f8fafc'; c.fillRect(x + 2, y + h - 14, w - 4, 7);
             break;
           case 'rack':
@@ -3322,7 +3322,7 @@
       }
       function hubNpcs() {
         if (A.npcHub) return A.npcHub;
-        const spots = [['coach', 1.8, 4.7], ['clerk', 16.5, 4.6], ['seller', 34.5, 3.1], ['range', 30.9, 11.2], ['hammam', 2.9, 10.75], ['hammam', 5.7, 10.75], ['hammam', 5.4, 14.4, 1], ['hammam', 9.4, 13.3]];
+        const spots = [['coach', 1.8, 4.7], ['clerk', 16.5, 4.6], ['seller', 34.5, 3.1], ['range', 30.9, 11.2], ['hammam', 2.9, 10.75], ['hammam', 5.7, 10.75], ['hammam', 5.4, 14.4, 1], ['hammam', 9.4, 13.3], ['packs', 16.5, 13.2]];
         const used = new Set(A.npcCity ? A.npcCity.map(n => n.mid) : []); if (A.petMid) used.add(A.petMid);
         let pool = MEMES.filter(m => !m.clip && !NPC_BAN.has(m.id) && !used.has(m.id) && MEME.posters[m.id]);
         if (pool.length < spots.length + 4) pool = MEMES.filter(m => !m.clip && !NPC_BAN.has(m.id) && MEME.posters[m.id] && m.id !== A.petMid);
@@ -3727,7 +3727,7 @@
         }
         // подпись у станции, у которой стоишь
         const s = IP.hubSt;
-        if (s) {
+        if (s && s.kind !== 'packs') {   // у киоска своя вывеска
           let txt = '';
           if (s.kind === 'up') { const D = HUP.find(u => u.id === s.stat), lv = st.up[s.stat] || 0; txt = `${tr(s.name)} · ${D.ico} ${tr(D.name)} ${lv}/${D.max}`; }
           else if (s.kind === 'trophy') { const D = TROPHY[s.tid]; txt = `${D.ico} ${tr(D.name)}: ${D.v(st)}`; }
@@ -4065,7 +4065,7 @@
         const P = IP.P; let best = null, bd = 1e9;
         for (const n of (A.npc || [])) {
           if (!n.img || !DLG[n.role]) continue;
-          const d = Math.hypot(P.x - n.x, P.y - n.y), r = (TALK_R[n.role] || 1.7) * T;
+          const d = Math.hypot(P.x - n.x, P.y - n.y) * (n.role === 'packs' ? 0.1 : 1), r = (TALK_R[n.role] || 1.7) * T;
           if (d < r && d < bd) { bd = d; best = n; }
         }
         if (best !== IP.talkN) { IP.talkN = best; IP.talkKey = ''; if (best) haptic('select'); }
@@ -4289,7 +4289,7 @@
       function talkDrawSky(c, v) {
         const P = IP.P;
         for (const n of (A.npc || [])) {
-          if (!n.img || !DLG[n.role] || n.role === 'walk' || n.role === 'hammam' || !inView(n.x, n.y, 60, v)) continue;
+          if (!n.img || !DLG[n.role] || n.role === 'walk' || n.role === 'hammam' || n.role === 'packs' || !inView(n.x, n.y, 60, v)) continue;
           if (n === IP.talkN) continue;
           if (talkMet(n.role) || Math.hypot(P.x - n.x, P.y - n.y) > 7 * T) continue;
           const y = n.y - 64 + Math.sin(IP.t * 3 + n.ph) * 3;
@@ -14661,7 +14661,7 @@ void main() { pixel = texture(tiles, vec3(uv, layer)); pixel.rgb *= pixel.a; }`;
       function ckWear(id) { const d = ckData(); for (const s of CK_SLOTS) d.on[s[0]] = id; IP.ckTry = null; ckSave(); wpnRedo(); ckNetSay(); }
       function ckGot(id) {
         const p = ckPack(id); ckWear(id);
-        if (IP.on && IP.mode === 'hub') { hubCheer(IP.P.x, IP.P.y, '#fde047'); banner(p.ico + ' ' + tr(p.name) + ': ' + tr('пак твой и уже надет'), 'gold', 2400); }
+        if (IP.on && IP.mode === 'hub') { hubCheer(IP.P.x, IP.P.y, '#fde047'); ckSeller(pick(['Носи на здоровье!', 'Вот это другое дело!', 'Красавец, приходи ещё!'])); banner(p.ico + ' ' + tr(p.name) + ': ' + tr('пак твой и уже надет'), 'gold', 2400); }
         ckRender();
       }
       window.ipCkBuy = async function (id) {
@@ -14755,20 +14755,43 @@ void main() { pixel = texture(tiles, vec3(uv, layer)); pixel.rgb *= pixel.a; }`;
       };
       // киоск в холле хаба: модель для 2.5D, а над ним ствол, который по очереди примеряет все паки
       M3P.ckshop = (p) => {
-        const P = m3Pp(p), m = m3New(), x0 = P.x0 + 3, x1 = P.x1 - 3, y0 = P.y0 + 3, y1 = P.y1 - 4, n = 8, w = (x1 - x0) / n;
-        m3Box(m, x0, y0, 0, x1, y0 + 5, 60, '#312e81', { ds: (q) => { const f = M3.f; q.rect(3, 3, f.w - 3, f.h - 24, '!#4c1d95'); } });
-        for (const x of [x0, x1 - 3]) m3Box(m, x, y1 - 4, 0, x + 3, y1 - 1, 56, '#e2e8f0');
-        m3Box(m, x0 + 3, y1 - 18, 0, x1 - 3, y1 - 4, 22, '#831843', { ds: (q) => { const f = M3.f; q.rect(0, 0, f.w, 2.5, '!#facc15'); q.text(tr('ПАКИ'), f.w / 2, f.h * 0.58, 12, '#fde047', { lit: 1 }); } });
-        m3Box(m, x0 + 1, y1 - 20, 22, x1 - 1, y1 - 2, 25, '#f1f5f9');
-        for (let k = 0; k < n; k++) m3Ext(m, 'x', x0 + k * w, x0 + (k + 1) * w, [[y0 - 2, 68], [y1 - 8, 54], [y1 - 8, 58], [y0 - 2, 72]], k % 2 ? '#facc15' : '#db2777');
-        return m;
+        // две части: задняя стенка с навесом и прилавок — между ними стоит продавец
+        const P = m3Pp(p), m = m3New(), f = m3New(), x0 = P.x0 + 3, x1 = P.x1 - 3, y0 = P.y0 + 2, y1 = P.y1 - 4, n = 8, w = (x1 - x0) / n, yb = y0 + 22;
+        m3Box(m, x0, y0, 0, x1, y0 + 5, 66, '#312e81', { ds: (q) => { const g = M3.f; q.rect(3, 3, g.w - 3, g.h - 3, '!#4c1d95'); } });
+        for (const x of [x0, x1 - 3]) m3Box(m, x, yb - 4, 0, x + 3, yb - 1, 62, '#e2e8f0');
+        for (let k = 0; k < n; k++) m3Ext(m, 'x', x0 + k * w, x0 + (k + 1) * w, [[y0 - 2, 76], [yb, 60], [yb, 64], [y0 - 2, 80]], k % 2 ? '#facc15' : '#db2777');
+        m3Box(f, x0, y1 - 15, 0, x1, y1 - 3, 18, '#831843', { ds: (q) => { const g = M3.f; q.rect(0, 0, g.w, 2, '!#facc15'); q.text(tr('ПАКИ'), g.w / 2, g.h * 0.58, 11, '#fde047', { lit: 1 }); } });
+        m3Box(f, x0 - 1, y1 - 17, 18, x1 + 1, y1 - 1, 21, '#f1f5f9');
+        return [m, f];
       };
+      // продавец: мем из общего пула хаба, роль packs (место — hubNpcs в 3c_hub.js)
+      ROLE_TITLE.packs = 'Продавец паков'; TALK_R.packs = 0.27;   // у продавца расстояние считается в десять раз короче (слышно с 2,7 клетки), чтобы прохожие его не перебивали
+      ROLE_SAY.packs = ['Подходи, приодену!', 'Паки, свежие паки!', 'Скин на все девять стволов!', 'Золото? Есть золото!', 'Шаурма на ствол, недорого', 'Примерка бесплатно!', 'Птенец ждёт хозяина'];
+      DLG.packs = {
+        start: () => tr(pick(['Здорово! Ствол у тебя голый. Давай приоденем?', 'О, клиент! Всё свежее, сегодня завезли.', 'Подходи, не стесняйся. Смотреть и мерить можно бесплатно.'])),
+        startO: [['🎨 Показывай паки', () => window.ipCkOpen()], ['👀 Дай примерить', () => window.ipCkTry(pick(CKP).id)], ['🤔 Что в паке?', 'what'], ['⭐ Почему часть за звёзды?', 'stars'], ['👋 Пока', '']],
+        what: 'Скин на все девять стволов, след от пуль, эффект, когда агент падает, и рамка. Бить сильнее не станешь, зато красиво.',
+        whatO: [['🎨 Показывай паки', () => window.ipCkOpen()], ['👋 Понял', '']],
+        stars: 'За звёзды идут «Мама-птица», «Золото и бриллианты» и «Космос». Остальные три отдаю за обычные деньги из игры.',
+        starsO: [['🎨 Показывай паки', () => window.ipCkOpen()], ['👋 Понял', '']]
+      };
+      // за прилавком лучше смотрится крупный портрет: худого продавца меняем местами с широким прохожим
+      let ckSelOk = 0;
+      function ckSellerPick() {
+        if (ckSelOk || IP.dlg) return;
+        const L = A.npc || [], n = L.find(q => q.role === 'packs'), wide = (q) => q.crop && q.crop.w > q.crop.h;
+        if (!n || !n.crop) return; if (wide(n)) { ckSelOk = 1; return; }
+        const o = L.find(q => q.role === 'walk' && wide(q) && !q.nv && !q.say); if (!o || n.nv) return;
+        for (const k of ['mid', 'name', 'img', 'crop']) { const v = n[k]; n[k] = o[k]; o[k] = v; }
+        ckSelOk = 1;
+      }
+      function ckSeller(t) { const n = M.hub && (A.npc || []).find(q => q.role === 'packs'); if (n) { n.say = tr(t); n.sayT = 3; } }
       function ckKiosk(c, F) {
-        const p = M.hub && M.props.find(q => q.k === 'ckshop'); if (!p) return;
+        const p = M.hub && M.props.find(q => q.k === 'ckshop'); if (!p) return; ckSellerPick();
         const x = (p.x + p.w / 2) * T, y = (p.y + p.h) * T, t = IP.t;
         c.save(); if (F) d25Up(c, x, y);
         c.globalCompositeOperation = 'source-over'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        const top = y - (F ? 104 : 74), id = CKP[Math.floor(t / 1.6) % CKP.length].id, g = c.createRadialGradient(x, top, 2, x, top, 44);
+        const top = y - (F ? 146 : 152), id = CKP[Math.floor(t / 1.6) % CKP.length].id, g = c.createRadialGradient(x, top, 2, x, top, 44);
         g.addColorStop(0, 'rgba(250,204,21,0.42)'); g.addColorStop(1, 'rgba(250,204,21,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, top, 44, 0, 7); c.fill();
         c.save(); c.translate(x - 22, top + Math.sin(t * 2.4) * 3); try { ckGunAt(c, id); } catch (e) {} c.restore();
         hubPill(c, x, top + 28, '🎨', tr('ПАКИ'), '900 12px system-ui, sans-serif', 'rgba(8,12,22,0.85)', 'rgba(250,204,21,0.95)', '#fef9c3');
@@ -15448,7 +15471,7 @@ void main() { pixel = texture(tiles, vec3(uv, layer)); pixel.rgb *= pixel.a; }`;
         if (!A.npc) A.npc = M.hub ? A.npcHub || null : A.npcCity;
       }
       function drawNpc(c, n) {
-        const cr = n.crop, h = n.walker ? 44 : n.rob ? 54 : 46, k = h / cr.h, w = cr.w * k, t = IP.t + n.ph;
+        const cr = n.crop, h = n.walker ? 44 : n.rob ? 54 : n.role === 'packs' ? 60 : 46, k = h / cr.h, w = cr.w * k, t = IP.t + n.ph;
         let sway = Math.sin(t * 1.3) * 0.05, bob = n.swim ? Math.sin(t * 2) * 2 : Math.abs(Math.sin(t * 0.8)) * 1.5;
         if ((n.walker || n.esc) && n.moving) { sway = Math.sin(n.walk) * 0.08; bob = Math.abs(Math.sin(n.walk)) * 3; }
         if (n.role === 'ball') bob = Math.abs(Math.sin(t * 4)) * 5;

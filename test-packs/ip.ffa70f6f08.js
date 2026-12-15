@@ -366,6 +366,7 @@
         sta('steam', 'steam', 5, 17.1, { name: 'Парилка', r: 1.4 * T });
         // 🏠 Атриум: статуя, лавки
         prop('hubstat', 19, 12, 3, 3);
+        prop('ckshop', 15, 12, 3, 2); sta('packs', 'packs', 16.5, 14.9, { name: 'Киоск с паками', r: 1.5 * T });   // витрина — 3zs_packs.js
         prop('bench', 13, 11, 2, 1, {}, S_LOW); prop('bench', 26, 11, 2, 1, {}, S_LOW); prop('bench', 13, 17, 2, 1, {}, S_LOW); prop('bench', 26, 17, 2, 1, {}, S_LOW);
         deco('plant', 12, 10, 1, 1); deco('plant', 28, 10, 1, 1);
         label('МЕЛСТРОЙ ХАБ', 20.5, 16.6, 22, 'rgba(250,204,21,0.42)');
@@ -774,6 +775,11 @@
           case 'kiosk':
             sh(x + 5, y + 6, w - 8, h - 6, 4); c.fillStyle = '#0f172a'; rr(c, x + 4, y + 2, w - 8, h - 6, 4); c.fill();
             c.fillStyle = '#22d3ee'; rr(c, x + 7, y + 5, w - 14, h - 14, 2); c.fill(); c.fillStyle = '#0f172a'; c.font = '900 12px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', cx, cy - 2);
+            break;
+          case 'ckshop':   // киоск с паками: полосатый навес и прилавок
+            sh(x + 4, y + 6, w - 4, h - 4, 4); c.fillStyle = '#1e1b4b'; rr(c, x + 2, y + 2, w - 4, h - 6, 4); c.fill();
+            for (let k = 0; k < 8; k++) { c.fillStyle = k % 2 ? '#facc15' : '#db2777'; c.fillRect(x + 2 + k * (w - 4) / 8, y + 2, (w - 4) / 8, h - 26); c.beginPath(); c.arc(x + 2 + (k + 0.5) * (w - 4) / 8, y + h - 24, (w - 4) / 16, 0, Math.PI); c.fill(); }
+            c.fillStyle = '#f8fafc'; c.fillRect(x + 2, y + h - 14, w - 4, 7);
             break;
           case 'rack':
             sh(x + 3, y + 5, w - 4, h - 6, 2); c.fillStyle = '#5b3412'; c.fillRect(x + 2, y + 1, w - 4, h - 8); c.fillStyle = '#7c4a1e'; c.fillRect(x + 4, y + 3, w - 8, h - 12);
@@ -3457,6 +3463,7 @@
             if (lv >= D.max) return [`${D.ico} ${tr(D.name)} · ${tr('МАКС')} ${lv}/${D.max}`, 1];
             const c = D.cost[lv]; return [`${D.ico} ${tr(D.name)} ${lv}→${lv + 1} · <b>${fmtMoney(c)}</b>`, state.balance < c];
           }
+          case 'packs': return ['🎨 ' + tr('Открыть паки'), 0];
           case 'shop': return ['🔫 ' + tr('Открыть оружейную'), 0];
           case 'board': return ['📋 ' + tr('Заказы на сегодня') + (ctReady() ? ' · 🎁' : ''), 0];
           case 'info': return ['❓ ' + tr('Как играть'), 0];
@@ -3472,6 +3479,7 @@
         switch (s.kind) {
           case 'up': buyUp(s.stat); break;
           case 'shop': case 'board': case 'info': case 'mirror': case 'tunnel': hubOpen(s.kind); break;
+          case 'packs': window.ipCkOpen(); break;
           case 'steam': relaxStart(); break;
           case 'range': if (IP.range) rangeStop(); else rangeStart(); break;
         }
@@ -11964,7 +11972,7 @@
       const D25P = {
         car: 16, pcar: 16, bench: 7, bin: 14, hydrant: [10, 0.5], statue: 30, bed: 9, closet: 34, sofa: 11, tv: 12, table: 12, fridge: 36,
         counter: 18, shelf: 32, cashier: 18, safe: 24, desk: 14, atm: 30, column: [40, 0.5], sauna: 26, crate: 22, crate1: 22, ammo: 12,
-        hedge: 16, bush: [12, 0.5], plant: [8, 0.5], kiosk: 30, locker: 34, lockers: 34, busstop: 24, rack: 20, treadmill: 10, trophy: 18,
+        hedge: 16, bush: [12, 0.5], plant: [8, 0.5], kiosk: 30, ckshop: 40, locker: 34, lockers: 34, busstop: 24, rack: 20, treadmill: 10, trophy: 18,
         piggy: [12, 0.5], stage: 10, fence: 14, log: 8, stump: [8, 0.5], rock: [12, 0.5], stack: 20, scol: [40, 0.5],
         pump: 18, trash: [12, 0.5], barrier: 14, evbox: 18, stove: 18, garage: 30, locker2: 34
       };
@@ -14745,6 +14753,29 @@ void main() { pixel = texture(tiles, vec3(uv, layer)); pixel.rgb *= pixel.a; }`;
         const sp = $('ipPanelB').parentElement; if (sp) sp.scrollTop = 0;
         ckSync();
       };
+      // киоск в холле хаба: модель для 2.5D, а над ним ствол, который по очереди примеряет все паки
+      M3P.ckshop = (p) => {
+        const P = m3Pp(p), m = m3New(), x0 = P.x0 + 3, x1 = P.x1 - 3, y0 = P.y0 + 3, y1 = P.y1 - 4, n = 8, w = (x1 - x0) / n;
+        m3Box(m, x0, y0, 0, x1, y0 + 5, 60, '#312e81', { ds: (q) => { const f = M3.f; q.rect(3, 3, f.w - 3, f.h - 24, '!#4c1d95'); } });
+        for (const x of [x0, x1 - 3]) m3Box(m, x, y1 - 4, 0, x + 3, y1 - 1, 56, '#e2e8f0');
+        m3Box(m, x0 + 3, y1 - 18, 0, x1 - 3, y1 - 4, 22, '#831843', { ds: (q) => { const f = M3.f; q.rect(0, 0, f.w, 2.5, '!#facc15'); q.text(tr('ПАКИ'), f.w / 2, f.h * 0.58, 12, '#fde047', { lit: 1 }); } });
+        m3Box(m, x0 + 1, y1 - 20, 22, x1 - 1, y1 - 2, 25, '#f1f5f9');
+        for (let k = 0; k < n; k++) m3Ext(m, 'x', x0 + k * w, x0 + (k + 1) * w, [[y0 - 2, 68], [y1 - 8, 54], [y1 - 8, 58], [y0 - 2, 72]], k % 2 ? '#facc15' : '#db2777');
+        return m;
+      };
+      function ckKiosk(c, F) {
+        const p = M.hub && M.props.find(q => q.k === 'ckshop'); if (!p) return;
+        const x = (p.x + p.w / 2) * T, y = (p.y + p.h) * T, t = IP.t;
+        c.save(); if (F) d25Up(c, x, y);
+        c.globalCompositeOperation = 'source-over'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        const top = y - (F ? 104 : 74), id = CKP[Math.floor(t / 1.6) % CKP.length].id, g = c.createRadialGradient(x, top, 2, x, top, 44);
+        g.addColorStop(0, 'rgba(250,204,21,0.42)'); g.addColorStop(1, 'rgba(250,204,21,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, top, 44, 0, 7); c.fill();
+        c.save(); c.translate(x - 22, top + Math.sin(t * 2.4) * 3); try { ckGunAt(c, id); } catch (e) {} c.restore();
+        hubPill(c, x, top + 28, '🎨', tr('ПАКИ'), '900 12px system-ui, sans-serif', 'rgba(8,12,22,0.85)', 'rgba(250,204,21,0.95)', '#fef9c3');
+        c.restore(); if (F) c.setTransform(1, 0, 0, 1, 0, 0);
+      }
+      { const dt1 = d25Texts; d25Texts = function (c) { if (IP.mode === 'hub') ckKiosk(c, true); return dt1(c); }; }
+      { const hs1 = hubDrawSky; hubDrawSky = function (c, v) { if (!d25On()) ckKiosk(c, false); return hs1(c, v); }; }
       function ckHubBtn() {
         const hh = $('ipHubHud'); if (!hh || $('ihCk')) return;
         const b = document.createElement('button'); b.id = 'ihCk'; b.className = 'ih-pvp ih-ck'; b.setAttribute('aria-label', tr('Паки'));
@@ -14753,7 +14784,7 @@ void main() { pixel = texture(tiles, vec3(uv, layer)); pixel.rgb *= pixel.a; }`;
       { const he = hubEnter; hubEnter = function (from) { IP.ckTry = null; ckMineAt = -1; ckKillClear(); const r = he(from); ckHubBtn(); ckSync(); return r; }; }
       { const rr0 = resetRun; resetRun = function () { IP.ckTry = null; ckMineAt = -1; ckKillClear(); const r = rr0.apply(this, arguments); wpnRedo(); ckNetSay(); return r; }; }
       { const sh = shopHTML; shopHTML = function () { return `<button class="pv-card ck-link" onclick="ipCkOpen()"><b>🎨 ${tr('Паки')}</b><small>${tr('Скины на все стволы, следы пуль, эффекты и рамки')}</small></button>` + sh(); }; }
-      HELP.push('🎨 Паки — скины, следы пуль, эффекты убийств и рамки. Кнопка «Паки» справа в хабе. На урон не влияют.');
+      HELP.push('🎨 Паки — скины, следы пуль, эффекты убийств и рамки. Продаются в киоске посреди хаба. На урон не влияют.');
       // ===================== 🪙 ОТБЕЙСЯ ОТ ИНТЕРПОЛА · бурмалдики и магазины в городе =====================
       // Бурмалдики — деньги только на этот забег (общие на команду): за пойманных агентов и пройденные волны.
       // Тратятся в тематических магазинах прямо на карте; что не потратил — сгорает в конце (или задонать в Студии).
